@@ -77,6 +77,27 @@ export class VoterRegistry {
       .run(voterId, agendaId, new Date().toISOString(), blindedMessage, blindSignature);
   }
 
+  // Commit all additions together. Preserve exact mailbox
+  // spelling for sign-in and refuse ambiguous case variants in one roster.
+  addRoster(agendaId: string, emails: string[]): number {
+    return this.db.transaction(() => {
+      const seen = new Map(this.listEligibility(agendaId).map(v => [v.email.toLowerCase(), v.email]));
+      let added = 0;
+      for (const email of emails) {
+        const key = email.toLowerCase();
+        if (seen.has(key)) {
+          if (seen.get(key) !== email) {
+            throw Object.assign(new Error('Check roster addresses that differ only by case.'), {statusCode: 409});
+          }
+          continue;
+        }
+        seen.set(key, email);
+        if (this.addEligibility(this.upsertByEmail(email).id, agendaId)) added++;
+      }
+      return added;
+    }).immediate();
+  }
+
   listAll(): Voter[] {
     return this.db
       .prepare(`SELECT id, email, role FROM voters ORDER BY email ASC`)

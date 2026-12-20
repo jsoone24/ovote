@@ -65,10 +65,13 @@ async function submitShares(): Promise<void> {
       secretShareHex.value.trim(),
       aggregate.value,
     );
+    // The last attempt may have stopped between two accepted options.
+    existingShares.value = (await api.listDecryptionShares(props.id)).shares;
     for (const { share } of shares) {
+      if (submittedIndices.value.get(share.trusteeIndex)?.has(share.optionId)) continue;
       await api.submitDecryptionShare(share);
     }
-    info.value = `submitted ${shares.length} decryption share(s)`;
+    info.value = `All ${shares.length} options submitted.`;
     secretShareHex.value = '';
     existingShares.value = (await api.listDecryptionShares(props.id)).shares;
   } catch (e) {

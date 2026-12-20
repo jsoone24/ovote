@@ -24,12 +24,12 @@ services:
       OVOTE_LOG_LEVEL: info
       OVOTE_CHAIN_DRIVER: ${OVOTE_CHAIN_DRIVER:-memory}
       OVOTE_BLIND_RSA_MODULUS: ${OVOTE_BLIND_RSA_MODULUS:-3072}
-      OVOTE_ADMIN_BOOTSTRAP_EMAIL: ${OVOTE_ADMIN_BOOTSTRAP_EMAIL:-}
-      OVOTE_CORS_ORIGINS: ${OVOTE_CORS_ORIGINS:-*}
+      OVOTE_ADMIN_BOOTSTRAP_EMAIL: ${OVOTE_ADMIN_BOOTSTRAP_EMAIL:-admin@example.test}
+      OVOTE_CORS_ORIGINS: ${OVOTE_CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
       OVOTE_TRUST_PROXY: ${OVOTE_TRUST_PROXY:-false}
       OVOTE_SECRET_KEY: ${OVOTE_SECRET_KEY:-}
-      OVOTE_SMTP_URL: ${OVOTE_SMTP_URL:-}
-      OVOTE_SMTP_FROM: ${OVOTE_SMTP_FROM:-}
+      OVOTE_SMTP_URL:
+      OVOTE_SMTP_FROM: ${OVOTE_SMTP_FROM:-no-reply@ovote.local}
       # Fabric gateway config — only consumed when OVOTE_CHAIN_DRIVER=fabric.
       # Paths are inside the container: bind-mount ../fabric/crypto-config
       # via the fabric-crypto volume below.
@@ -46,7 +46,7 @@ services:
       # Fabric crypto material is mounted via docker-compose.fabric.yaml when
       # OVOTE_CHAIN_DRIVER=fabric — keeps memory-mode startup dependency-free.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     networks:
       - ovote
     restart: unless-stopped
@@ -60,7 +60,7 @@ services:
     image: ovote/web:local
     container_name: ovote-web
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
     networks:
       - ovote
     depends_on:

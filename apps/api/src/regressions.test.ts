@@ -110,6 +110,12 @@ describe('regressions', () => {
     expect(createRes.statusCode).toBe(201);
     const agendaId = (createRes.json() as { id: string }).id;
 
+    const eligible = await app.inject({
+      method: 'POST', url: `/agendas/${agendaId}/eligibility`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { emails: ['test@example.test'] },
+    });
+    expect(eligible.statusCode).toBe(200);
     await app.inject({
       method: 'POST',
       url: `/agendas/${agendaId}/open`,

@@ -28,11 +28,30 @@ async function load(): Promise<void> {
 
 onMounted(load);
 
+async function importList(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 500000) throw new Error('Use files smaller than 500 KB.');
+    const rows = (await file.text()).trim().split(/\r?\n/).filter(line => line.trim());
+    if (rows[0]?.trim().toLowerCase() === 'email') rows.shift();
+    if (!rows.length || rows.some(row => !/^[^\s,;"@]+@[^\s,;"@]+$/.test(row.trim()))) {
+      throw new Error('Use a single column of email addresses, one per line.');
+    }
+    newEmails.value = [newEmails.value, ...rows].join('\n').trim();
+    error.value = '';
+  } catch (e) {
+    error.value = (e as Error).message;
+  }
+}
+
 const parsedEmails = computed(() =>
-  newEmails.value
+  [...new Set(newEmails.value
     .split(/[\s,;]+/)
     .map((s) => s.trim())
-    .filter(Boolean),
+    .filter(Boolean))].filter(email => !eligibility.value.some(row => row.email === email)),
 );
 
 async function addEligibility(): Promise<void> {
@@ -67,8 +86,10 @@ async function runAction(fn: () => Promise<unknown>, label: string): Promise<voi
   }
 }
 
-const openAction = () => runAction(() => api.openAgenda(props.id), 'agenda opened');
-const closeAction = () => runAction(() => api.closeAgenda(props.id), 'agenda closed');
+const openAction = () => eligibility.value.length > 0 && window.confirm(
+  `Open voting for ${eligibility.value.length} voters? The roster will be locked.`
+) && runAction(() => api.openAgenda(props.id), 'agenda opened');
+const closeAction = () => window.confirm('Close voting now? No further ballots will be accepted.') && runAction(() => api.closeAgenda(props.id), 'agenda closed');
 const publishAction = () => runAction(() => api.publishResult(props.id), 'tally published');
 
 const sharesPerTrustee = computed(() => {
@@ -109,7 +130,7 @@ const hasQuorum = computed(() => {
       </p>
 
       <div class="actions">
-        <button v-if="agenda.status === 'draft'" :disabled="busy" class="primary" @click="openAction">
+        <button v-if="agenda.status === 'draft'" :disabled="busy || !eligibility.length || !!newEmails.trim()" class="primary" @click="openAction">
           open voting
         </button>
         <button v-if="agenda.status === 'open'" :disabled="busy" class="danger" @click="closeAction">
@@ -138,7 +159,8 @@ const hasQuorum = computed(() => {
     </div>
 
     <div class="panel">
-      <h2>eligibility roster</h2>
+      <h2>Eligibility roster</h2>
+      <p v-if="agenda.status === 'draft'">Save at least one voter before opening the agenda. Opening permanently locks this list.</p>
       <p v-if="agenda.status !== 'draft'" class="muted">
         frozen — can only be edited while the agenda is draft.
       </p>
@@ -147,7 +169,11 @@ const hasQuorum = computed(() => {
           paste emails separated by comma, space, or newline. a voter added here
           will be able to pick up one blind-signed credential for this agenda.
         </p>
-        <textarea
+        <label>Import one email per line (.csv or .txt)
+          <input type="file" accept=".csv,.txt" :disabled="busy" @change="importList" />
+        </label>
+        <p class="muted">Review the addresses before adding them. Exact duplicates are skipped. Sign in using the same capitalization.</p>
+        <textarea aria-label="Voter email addresses" :disabled="busy"
           v-model="newEmails"
           rows="3"
           placeholder="alice@org.test, bob@org.test"
@@ -168,7 +194,8 @@ const hasQuorum = computed(() => {
     </div>
 
     <div v-if="agenda.status === 'closed' || agenda.status === 'tallied'" class="panel">
-      <h2>trustee progress</h2>
+      <h2>Trustee progress</h2>
+      <button :disabled="busy" @click="load">Refresh submissions</button>
       <table style="width: 100%; border-collapse: collapse">
         <thead>
           <tr>

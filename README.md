@@ -1,8 +1,24 @@
 # ovote
 
+[한국어 모의 선거 안내](README.ko.md)
+
 ovote lets organizations run elections and verify the published tally. You can try it locally with an in-memory bulletin board or connect the API to a Hyperledger Fabric network.
 
 > **Use ovote only for internal elections.** Examples include union ballots, university elections, shareholder votes, cooperatives, professional societies and internal party primaries. Do not use it for elections to public office at any level. [ADR 0001](docs/adr/0001-scope-and-compliance.md) explains the risks of internet voting and the role of paper ballots and risk-limiting audits.
+
+## Local rehearsal
+
+With Node.js 24 and pnpm 10.33.1 installed, run `pnpm install --frozen-lockfile`
+and `pnpm demo`. Open http://127.0.0.1:5173 and sign in as
+`admin@example.test`. Use fictional @example.test addresses and read the
+codes in your own terminal. Ctrl+C discards the temporary election.
+
+Set `OVOTE_CHAIN_DRIVER=sqlite` when starting the API separately to persist a
+rehearsal across restarts. Keep the SQLite data directory and its key together.
+The operator can edit the local board. Use memory and SQLite only for testing.
+The web client omits session credentials from ballot submission and lookup.
+Timing and network metadata may still link requests. The tracking-code check
+confirms only that an ID is listed. Check before retrying an uncertain submission.
 
 ## Quick start
 

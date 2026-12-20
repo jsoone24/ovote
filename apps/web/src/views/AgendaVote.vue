@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import Receipt from './Receipt.vue';
+import { onBeforeRouteLeave } from 'vue-router';
+import type { Ballot } from '@ovote/shared';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { Agenda } from '@ovote/shared';
 import { api } from '../api.js';
 import { session } from '../services/session.js';
@@ -16,7 +19,7 @@ const busy = ref(false);
 const selection = ref<string>('');
 const credential = ref<PreparedCredential | null>(null);
 const choices = ref<EncryptedChoice[]>([]);
-const stage = ref<'pick' | 'audit-or-cast' | 'done'>('pick');
+const stage = ref<'pick' | 'audit-or-cast' | 'unknown' | 'done'>('pick');
 const auditReveal = ref<string>('');
 const castId = ref('');
 
@@ -67,18 +70,44 @@ function auditBallot(): void {
   stage.value = 'pick';
 }
 
+let pending: Ballot | undefined;
+function mustStay() {
+  return stage.value !== 'done' && (busy.value || !!credential.value);
+}
+function warn(event: BeforeUnloadEvent) {
+  if (mustStay()) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+}
+onMounted(() => window.addEventListener('beforeunload', warn));
+onUnmounted(() => window.removeEventListener('beforeunload', warn));
+onBeforeRouteLeave(() => !mustStay() || window.confirm('Leaving loses the one-time credential. You may be unable to vote again. Leave anyway?'));
+
+function recorded(id: string) {
+  if (id !== pending?.id) return;
+  castId.value = id;
+  stage.value = 'done';
+  credential.value = null;
+  pending = undefined;
+  choices.value = [];
+  selection.value = '';
+  error.value = '';
+}
+
 async function castBallot(): Promise<void> {
   if (busy.value || !agenda.value || phase(agenda.value, Date.now()) !== 'open' || !credential.value) return;
   busy.value = true;
   error.value = '';
   try {
-    const ballotId = crypto.randomUUID();
-    const ballot = buildBallot(agenda.value, ballotId, choices.value, credential.value);
-    const res = await api.castBallot(ballot);
-    castId.value = res.id;
-    stage.value = 'done';
+    pending ??= buildBallot(agenda.value, crypto.randomUUID(), choices.value, credential.value);
+    castId.value = pending.id;
+    const res = await api.castBallot(pending);
+    if (res.id !== pending.id || res.status !== 'recorded') throw new Error('Unexpected receipt');
+    recorded(res.id);
   } catch (e) {
-    error.value = (e as Error).message;
+    if (pending) stage.value = 'unknown';
+    else error.value = (e as Error).message;
   } finally {
     busy.value = false;
   }
@@ -95,7 +124,13 @@ async function castBallot(): Promise<void> {
     <h1>{{ agenda.title }}</h1>
     <p class="muted">{{ agenda.description }}</p>
 
-    <div v-if="stage !== 'done' && state && state !== 'open'" role="status">
+    <div v-if="stage === 'unknown'">
+      <h2>Submission unconfirmed</h2>
+      <p role="alert">Keep this code and check the board. If the problem persists, contact the organizer. Do not prepare another ballot.</p>
+      <Receipt v-if="!busy" :agenda-id="id" :initial="castId" @found="recorded" />
+      <button v-if="state === 'open'" :disabled="busy" @click="castBallot">{{ busy ? 'Submitting…' : 'Retry the same ballot' }}</button>
+    </div>
+    <div v-else-if="stage !== 'done' && state && state !== 'open'" role="status">
       <p>{{ labels[state] }}</p>
       <RouterLink :to="{ name: 'agendas' }">Back to agendas</RouterLink>
     </div>
@@ -106,7 +141,8 @@ async function castBallot(): Promise<void> {
       </p>
       <pre v-if="auditReveal" style="white-space: pre-wrap">{{ auditReveal }}</pre>
 
-      <h3>pick one</h3>
+      <p>After preparing, keep this tab open until you submit. Your voting credential can only be issued once.</p>
+      <h3>Choose one option</h3>
       <div v-for="opt in options" :key="opt.id" class="option-row">
         <input
           :id="opt.id"
@@ -128,24 +164,20 @@ async function castBallot(): Promise<void> {
 
     <div v-else-if="stage === 'audit-or-cast'">
       <p>Your choice <strong>{{ options.find(o => o.id === selection)?.label }}</strong></p>
-      <h3>audit or cast?</h3>
+      <h3>Ready to submit?</h3>
       <p class="muted">
-        you can audit this ballot (open it to verify it encrypts your choice honestly) or cast it.
-        an audited ballot is spoiled and cannot be counted — you will re-encrypt fresh.
+        Cast to submit your vote. Auditing reveals your selection and discards this ballot. You will need to prepare a new one.
       </p>
       <div class="actions">
         <button class="primary" :disabled="busy" @click="castBallot">{{ busy ? 'Submitting…' : 'Cast ballot' }}</button>
-        <button :disabled="busy" @click="auditBallot">audit (spoil and re-encrypt)</button>
+        <button :disabled="busy" @click="auditBallot">Audit and discard</button>
       </div>
     </div>
 
     <div v-else-if="stage === 'done'">
-      <p class="ok">ballot cast.</p>
-      <p class="muted">tracking code: <code>{{ castId }}</code></p>
-      <p class="muted">
-        after the agenda closes and trustees publish decryption shares, you can verify this ballot
-        appears on the bulletin board exactly as submitted.
-      </p>
+      <h2 role="status">Ballot recorded</h2>
+      <p>Save this tracking code privately. You can check it again from the agenda list.</p>
+      <Receipt :agenda-id="id" :initial="castId" />
       <RouterLink :to="{ name: 'agendas' }">back to agendas</RouterLink>
     </div>
 

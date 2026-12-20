@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import type { Agenda } from '@ovote/shared';
+import Receipt from './Receipt.vue';
 import { api } from '../api.js';
 import { session } from '../services/session.js';
 import { labels, localTime, phase, useClock } from '../services/agendaWindow.js';
@@ -53,6 +54,10 @@ onMounted(load);
             {{ state === 'closed' || state === 'ended' || state === 'tallied' ? 'Closed' : 'Closes' }}
             <time :datetime="agenda.closeAt">{{ localTime(agenda.closeAt) }}</time>
           </p>
+          <details v-if="state !== 'draft'">
+            <summary>Check a tracking code</summary>
+            <Receipt :agenda-id="agenda.id" />
+          </details>
         </div>
         <div v-if="state === 'open' || state === 'tallied' || (isTrustee && state === 'closed')" class="agenda-links">
           <RouterLink v-if="state === 'open'" class="vote-link"

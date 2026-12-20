@@ -50,3 +50,31 @@ describe('api client', () => {
     expect(init.method).toBe('POST');
   });
 });
+
+describe('public ballot traffic', () => {
+  it('omits browser and account credentials on submission and receipt checks', async () => {
+    const { session } = await import('./services/session.js');
+    const { api } = await import('./api.js');
+    session.set({token:'test', voter:{id:'1',email:'test@example.test',role:'voter'}});
+    const original = globalThis.fetch;
+    const calls: RequestInit[] = [];
+    globalThis.fetch = async (_, init = {}) => {
+      calls.push(init);
+      return new Response('{}');
+    };
+    try {
+      await api.castBallot({} as Parameters<typeof api.castBallot>[0]);
+      await api.listBallots('demo');
+      expect(calls).toHaveLength(2);
+      for (const call of calls) {
+        expect(new Headers(call.headers).has('authorization')).toBe(false);
+        expect(call.credentials).toBe('omit');
+        expect(call.referrerPolicy).toBe('no-referrer');
+        expect(call.cache).toBe('no-store');
+      }
+    } finally {
+      globalThis.fetch = original;
+      session.clear();
+    }
+  });
+});

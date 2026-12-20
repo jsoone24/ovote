@@ -54,6 +54,12 @@ export function agendaRoutes(deps: AgendaRoutesDeps) {
       { preHandler: [requireSession(deps.sessions, deps.registry), requireRole('admin')] },
       async (req, reply) => {
         const body = CreateAgendaBody.parse(req.body);
+        if (Date.parse(body.closeAt) <= Date.parse(body.openAt) ||
+            !body.title.trim() || body.options.some(o => !o.label.trim() || !o.id.trim()) ||
+            new Set(body.options.map(o => o.id.trim())).size !== body.options.length ||
+            new Set(body.options.map(o => o.label.trim())).size !== body.options.length) {
+          return reply.code(400).send({ error: 'Check opening and closing times, title and distinct options.' });
+        }
         const id = randomUUID();
         const { publicSpkiB64Url } = await deps.signer.getOrCreate(id);
         const agenda: Agenda = parseAgenda({
@@ -78,6 +84,9 @@ export function agendaRoutes(deps: AgendaRoutesDeps) {
       '/agendas/:id/open',
       { preHandler: [requireSession(deps.sessions, deps.registry), requireRole('admin')] },
       async (req, reply) => {
+        if (deps.registry.listEligibility(req.params.id).length === 0) {
+          return reply.code(409).send({ error: 'Add eligible voters before opening voting.' });
+        }
         await deps.chain.openAgenda(req.params.id);
         reply.send({ status: 'open' });
       },
@@ -111,11 +120,7 @@ export function agendaRoutes(deps: AgendaRoutesDeps) {
         // `added` reports rows actually inserted, not emails iterated. Re-
         // submitting an email already on the roster is a no-op (INSERT OR
         // IGNORE) and must not inflate the response.
-        let added = 0;
-        for (const email of emails) {
-          const voter = deps.registry.upsertByEmail(email);
-          if (deps.registry.addEligibility(voter.id, req.params.id)) added++;
-        }
+        const added = deps.registry.addRoster(req.params.id, emails);
         reply.send({ added });
       },
     );

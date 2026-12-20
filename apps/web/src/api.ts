@@ -6,11 +6,17 @@ const BASE = (import.meta.env.VITE_OVOTE_API ?? '/api') as string;
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (!headers.has('content-type') && init.body) headers.set('content-type', 'application/json');
-  const token = session.token.value;
+  const publicBallot = path === '/ballots' || path.startsWith('/ballots/');
+  const token = publicBallot ? null : session.token.value;
+  if (publicBallot) {
+    headers.delete('authorization');
+    init = { ...init, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
+      signal: AbortSignal.timeout(30000) };
+  }
   if (token && !headers.has('authorization')) headers.set('authorization', `Bearer ${token}`);
 
   const res = await fetch(`${BASE}${path}`, { ...init, headers });
-  if (res.status === 401) {
+  if (token && res.status === 401) {
     session.clear();
   }
   const text = await res.text();

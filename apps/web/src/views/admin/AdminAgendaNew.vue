@@ -75,7 +75,10 @@ function bigIntToHex(b: bigint): string {
   return h.padStart(64, '0');
 }
 
+const distributed = ref(false);
+const validDates = computed(() => Date.parse(form.closeAt) > Math.max(Date.parse(form.openAt), Date.now()));
 const canGenerate = computed(() =>
+  validDates.value && Number.isInteger(form.n) && Number.isInteger(form.threshold) &&
   !!form.title.trim() &&
   form.options.every((o) => o.id.trim() && o.label.trim()) &&
   new Set(form.options.map((o) => o.id.trim())).size === form.options.length &&
@@ -83,6 +86,7 @@ const canGenerate = computed(() =>
 );
 
 function generateKey(): void {
+  distributed.value = false;
   error.value = '';
   try {
     const out = Threshold.trustedDealerKeygen(form.threshold, form.n);
@@ -102,7 +106,7 @@ function generateKey(): void {
 }
 
 async function createAgenda(): Promise<void> {
-  if (!generated.value) return;
+  if (!generated.value || !distributed.value || busy.value) return;
   busy.value = true;
   error.value = '';
   try {
@@ -120,6 +124,7 @@ async function createAgenda(): Promise<void> {
       },
     });
     createdAgenda.value = { id: agenda.id };
+    generated.value = null;
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -146,8 +151,7 @@ function goToDetail(): void {
     <div v-if="createdAgenda" style="margin-top: 1rem">
       <p class="ok">agenda created.</p>
       <p class="muted">
-        if you haven't distributed the trustee secret shares yet, do it now — they are
-        <strong>not</strong> stored anywhere and this page is the only copy.
+        Next, add eligible voters before opening voting. The secret shares have been cleared.
       </p>
       <button class="primary" @click="goToDetail">open agenda detail</button>
     </div>
@@ -181,8 +185,9 @@ function goToDetail(): void {
         </tbody>
       </table>
 
+      <label><input type="checkbox" style="width:auto" v-model="distributed" /> I saved and delivered each share privately. I understand that these cannot be retrieved later.</label>
       <div class="actions">
-        <button :disabled="busy" class="primary" @click="createAgenda">create agenda</button>
+        <button :disabled="busy || !distributed" class="primary" @click="createAgenda">create agenda</button>
         <button :disabled="busy" @click="generated = null">back to form</button>
       </div>
       <p v-if="error" class="error">{{ error }}</p>
@@ -210,6 +215,7 @@ function goToDetail(): void {
         </div>
       </div>
 
+      <p v-if="!validDates" role="alert">Closing time must be in the future and after opening.</p>
       <h3>options</h3>
       <div v-for="(opt, i) in form.options" :key="i" style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem">
         <input v-model="opt.id" placeholder="id (stable key)" style="flex: 1" />

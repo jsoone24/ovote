@@ -4,6 +4,7 @@ import sensible from '@fastify/sensible';
 import rateLimit from '@fastify/rate-limit';
 import { ZodError } from 'zod';
 import type { Config } from './config.js';
+import { LocalBoard } from './services/local-board.js';
 import { openDatabase } from './db.js';
 import { MemoryChain, type ChainGateway } from './services/chain.js';
 import { FabricChain } from './services/fabric-chain.js';
@@ -65,7 +66,9 @@ export async function buildServer(deps: AppDeps) {
   });
 
   const db = openDatabase(deps.config.OVOTE_DB_PATH);
-  const chain = deps.chain ?? (await buildChain(deps.config, app.log));
+  const chain = deps.chain ?? (deps.config.OVOTE_CHAIN_DRIVER === 'sqlite'
+    ? new LocalBoard(db)
+    : await buildChain(deps.config, app.log));
   const mailer = deps.mailer ?? buildMailer(deps.config, app.log);
   const secretKey = resolveSecretKey(deps.config.OVOTE_SECRET_KEY, deps.config.OVOTE_DB_PATH);
   const otp = new OtpService(

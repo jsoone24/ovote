@@ -192,3 +192,13 @@ code {
   .actions button, .agenda-links a, button { min-height: 44px; }
   .panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
+
+.agenda-copy summary { cursor:pointer; color:var(--accent); padding:.55rem 0; }
+.agenda-copy details form { margin-top:.5rem; max-width:28rem; }
+.panel, .agenda-list, .account { overflow-wrap:anywhere; }
+.panel > .field, .panel .field { min-width:0; }
+@media (max-width:640px) {
+  .panel { overflow-x:auto; }
+  .panel:has(#openAt) > div[style*="flex"] { flex-wrap:wrap; }
+  .panel .field:has(input[type="datetime-local"]) { flex-basis:100% !important; }
+}

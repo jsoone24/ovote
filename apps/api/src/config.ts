@@ -8,7 +8,7 @@ const schema = z.object({
   OVOTE_SESSION_TTL_MINUTES: z.coerce.number().int().positive().default(60),
   OVOTE_OTP_TTL_MINUTES: z.coerce.number().int().positive().default(10),
   OVOTE_OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
-  OVOTE_CHAIN_DRIVER: z.enum(['memory', 'fabric']).default('memory'),
+  OVOTE_CHAIN_DRIVER: z.enum(['memory', 'sqlite', 'fabric']).default('memory'),
   OVOTE_BLIND_RSA_MODULUS: z.coerce.number().int().refine((n) => n === 2048 || n === 3072 || n === 4096).default(3072),
   OVOTE_ADMIN_BOOTSTRAP_EMAIL: z.string().email().optional(),
 

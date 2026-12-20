@@ -62,6 +62,7 @@ export class MemoryChain implements ChainGateway {
         throw new CredentialAlreadyUsedError();
       }
     }
+    if (bag.has(ballot.id)) throw new CredentialAlreadyUsedError('Ballot ID already recorded');
     bag.set(ballot.id, ballot);
     this.ballots.set(ballot.agendaId, bag);
   }
@@ -80,46 +81,7 @@ export class MemoryChain implements ChainGateway {
     const a = this.requireAgenda(result.agendaId);
     if (a.status !== 'closed') throw new Error(`agenda ${a.id} not closed`);
 
-    // Mirror the chaincode's sanity checks: the result must cover every
-    // option exactly once, and each option must have ≥threshold trustee
-    // shares on the board. This keeps the two drivers behaviour-identical.
-    if (result.results.length !== a.options.length) {
-      throw new Error(`tally covers ${result.results.length} options but agenda has ${a.options.length}`);
-    }
-    const shares = this.shares.get(result.agendaId) ?? new Map();
-    const sharesPerOption = new Map<string, Set<number>>();
-    for (const s of shares.values()) {
-      if (!sharesPerOption.has(s.optionId)) sharesPerOption.set(s.optionId, new Set());
-      sharesPerOption.get(s.optionId)!.add(s.trusteeIndex);
-    }
-    const validOptionIds = new Set(a.options.map((o) => o.id));
-    const seen = new Set<string>();
-    let totalCount = 0;
-    for (const r of result.results) {
-      if (!validOptionIds.has(r.optionId)) throw new Error(`tally option ${r.optionId} not on agenda`);
-      if (seen.has(r.optionId)) throw new Error(`tally repeats option ${r.optionId}`);
-      seen.add(r.optionId);
-      if (!Number.isInteger(r.count) || r.count < 0) {
-        throw new Error(`option ${r.optionId} has invalid count ${r.count}`);
-      }
-      totalCount += r.count;
-      const n = sharesPerOption.get(r.optionId)?.size ?? 0;
-      if (n < a.key.threshold) {
-        throw new Error(`option ${r.optionId} has ${n} decryption shares, need threshold=${a.key.threshold}`);
-      }
-    }
-
-    // Sanity cross-check: every ballot encodes exactly one choice (proven per
-    // ballot by the sum proof). So ∑ counts must equal the number of ballots
-    // cast. This doesn't re-verify decryption on-chain (that would require
-    // porting ristretto255 + Schnorr + Lagrange + a small dlog solver to Go —
-    // tracked as v2), but it does refuse any tally whose shape contradicts
-    // the ballot box and thus catches a compromised admin fabricating totals.
-    const ballots = this.ballots.get(result.agendaId) ?? new Map();
-    if (totalCount !== ballots.size) {
-      throw new Error(`tally counts sum to ${totalCount} but ${ballots.size} ballots were cast`);
-    }
-
+    checkTally(a, result, this.shares.get(a.id)?.values() ?? [], this.ballots.get(a.id)?.size ?? 0);
     this.results.set(result.agendaId, result);
     a.status = 'tallied';
   }
@@ -148,5 +110,39 @@ export class MemoryChain implements ChainGateway {
     const a = this.agendas.get(id);
     if (!a) throw new Error(`agenda ${id} not found`);
     return a;
+  }
+}
+
+export function checkTally(a: Agenda, result: TallyProof, shares: Iterable<TrusteeDecryptionShare>, count: number) {
+  // Mirror the chaincode's sanity checks: the result must cover every
+  // option exactly once, and each option must have ≥threshold trustee
+  // shares on the board. This keeps the two drivers behaviour-identical.
+  if (result.results.length !== a.options.length) {
+    throw new Error(`tally covers ${result.results.length} options but agenda has ${a.options.length}`);
+  }
+  const sharesPerOption = new Map<string, Set<number>>();
+  for (const s of shares) {
+    if (!sharesPerOption.has(s.optionId)) sharesPerOption.set(s.optionId, new Set());
+    sharesPerOption.get(s.optionId)!.add(s.trusteeIndex);
+  }
+  const validOptionIds = new Set(a.options.map((o) => o.id));
+  const seen = new Set<string>();
+  let totalCount = 0;
+  for (const r of result.results) {
+    if (!validOptionIds.has(r.optionId)) throw new Error(`tally option ${r.optionId} not on agenda`);
+    if (seen.has(r.optionId)) throw new Error(`tally repeats option ${r.optionId}`);
+    seen.add(r.optionId);
+    if (!Number.isInteger(r.count) || r.count < 0) {
+      throw new Error(`option ${r.optionId} has invalid count ${r.count}`);
+    }
+    totalCount += r.count;
+    const n = sharesPerOption.get(r.optionId)?.size ?? 0;
+    if (n < a.key.threshold) {
+      throw new Error(`option ${r.optionId} has ${n} decryption shares, need threshold=${a.key.threshold}`);
+    }
+  }
+
+  if (totalCount !== count) {
+    throw new Error(`tally counts sum to ${totalCount} but ${count} ballots were cast`);
   }
 }

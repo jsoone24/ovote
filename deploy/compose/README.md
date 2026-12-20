@@ -11,23 +11,9 @@ cd deploy/compose
 test -f .env || cp .env.example .env
 ```
 
-For a local demo, set `OVOTE_CHAIN_DRIVER=memory` and use a test address for `OVOTE_ADMIN_BOOTSTRAP_EMAIL`. The base Compose file passes empty SMTP strings when mail settings are missing. The API rejects those values. Save the following as `compose.local.yaml` in this directory to omit both settings and bind the demo to localhost.
-
-```yaml
-services:
-  api:
-    environment:
-      OVOTE_SMTP_URL: !reset null
-      OVOTE_SMTP_FROM: !reset null
-    ports: !override ["127.0.0.1:3000:3000"]
-  web:
-    ports: !override ["127.0.0.1:5173:80"]
-```
-
-Run these commands in the same shell.
+The stack binds to loopback and uses the console mailer unless you supply an SMTP URL. Use test addresses only. Do not leave an empty SMTP assignment in your environment. Run these commands in the same shell.
 
 ```sh
-export COMPOSE_FILE=docker-compose.yaml:compose.local.yaml
 docker compose config --quiet
 docker compose up --build -d
 docker compose logs -f api
@@ -35,13 +21,20 @@ docker compose logs -f api
 
 When the API is listening, open [the web client](http://localhost:5173). Sign in with the bootstrap email and read the code in the API logs. Check [API health](http://localhost:3000/health) for `"chain":"memory"`. Use this setup only with test accounts. Keep login codes and logs private.
 
+## Retain a rehearsal
+
+Set `OVOTE_CHAIN_DRIVER=sqlite` in .env before starting a new rehearsal.
+The API stores its local board in the same private volume as the voter registry.
+Stop the API before backing up the entire volume. Keep local copies private.
+Switching modes does not migrate any existing election.
+
 ## Tear down
 
 Press Ctrl+C to stop following logs. In the same shell, run `docker compose down` to stop the stack and keep the SQLite volume. The in-memory bulletin board disappears when the API stops. Use `docker compose down -v` only to erase the volume as well, including its database and locally generated key.
 
 ## Fabric mode
 
-For a local Fabric test with the same console mailer, keep the local override above. For SMTP delivery, omit that override and configure a valid `OVOTE_SMTP_URL` and `OVOTE_SMTP_FROM` instead.
+For SMTP delivery, configure a valid `OVOTE_SMTP_URL` and `OVOTE_SMTP_FROM` instead.
 
 When `OVOTE_CHAIN_DRIVER=fabric` is set, the API needs:
 
@@ -61,7 +54,6 @@ export OVOTE_CHAIN_DRIVER=fabric
 export OVOTE_FABRIC_CRYPTO_HOST_DIR=$(pwd)/../fabric/crypto-config
 docker compose \
   -f docker-compose.yaml \
-  -f compose.local.yaml \
   -f docker-compose.fabric.yaml \
   up --build
 ```

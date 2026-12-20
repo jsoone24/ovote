@@ -9,7 +9,7 @@ import { toB64Url } from '@ovote/shared';
 import { buildServer } from './server.js';
 import { loadConfig } from './config.js';
 
-describe('API end-to-end: create agenda -> issue credential -> cast ballot -> close -> tally', () => {
+describe.each(['memory', 'sqlite'])('API %s end-to-end: create agenda -> issue credential -> cast ballot -> close -> tally', (driver) => {
   let tmp: string;
   let app: FastifyInstance;
   let lastOtp: string | undefined;
@@ -18,6 +18,7 @@ describe('API end-to-end: create agenda -> issue credential -> cast ballot -> cl
     tmp = mkdtempSync(join(tmpdir(), 'ovote-api-test-'));
     const dbPath = join(tmp, 'test.sqlite');
     const config = loadConfig({
+      OVOTE_CHAIN_DRIVER: driver,
       OVOTE_API_PORT: '0',
       OVOTE_DB_PATH: dbPath,
       OVOTE_LOG_LEVEL: 'error',
@@ -87,6 +88,14 @@ describe('API end-to-end: create agenda -> issue credential -> cast ballot -> cl
     });
     expect(agendaCreateRes.statusCode).toBe(201);
     const agenda = agendaCreateRes.json() as { id: string; registrarBlindPk: string };
+
+    const auth = { authorization: `Bearer ${adminToken}` };
+    const open = () => app.inject({ method: 'POST', url: `/agendas/${agenda.id}/open`, headers: auth });
+    expect((await open()).statusCode).toBe(409);
+    const ambiguous = await app.inject({method: 'POST', url: `/agendas/${agenda.id}/eligibility`, headers: auth,
+      payload: { emails: ['case@example.test', 'Case@example.test'] }});
+    expect(ambiguous.statusCode).toBe(409);
+    expect((await open()).statusCode).toBe(409); // first insertion rolled back too
 
     // 3) Admin adds a voter to eligibility (must happen while draft — once
     //    the agenda is open the eligibility roster is frozen).
@@ -222,6 +231,12 @@ describe('API end-to-end: create agenda -> issue credential -> cast ballot -> cl
     });
     expect(castRes.statusCode).toBe(201);
 
+    if (driver === 'sqlite') {
+      await app.close();
+      app = await buildServer({config: loadConfig({
+        OVOTE_CHAIN_DRIVER: driver, OVOTE_DB_PATH: join(tmp, 'test.sqlite'), OVOTE_LOG_LEVEL: 'error',
+      }), mailer: { async sendOtp(_email, code) { lastOtp = code; } }});
+    }
     // 10) Duplicate cast rejected
     const dupRes = await app.inject({
       method: 'POST',
@@ -348,6 +363,14 @@ describe('API end-to-end: create agenda -> issue credential -> cast ballot -> cl
     expect(countFor('alice')).toBe(1);
     expect(countFor('bob')).toBe(0);
 
+    if (driver === 'sqlite') {
+      await app.close();
+      app = await buildServer({config: loadConfig({
+        OVOTE_CHAIN_DRIVER: driver, OVOTE_DB_PATH: join(tmp, 'test.sqlite'), OVOTE_LOG_LEVEL: 'error',
+      })});
+      expect((await app.inject({url: `/agendas/${agenda.id}`})).json().status).toBe('tallied');
+      expect((await app.inject({url: `/results/${agenda.id}`})).json()).toEqual(tally);
+    }
     // 18) GET result — the published tally is now publicly fetchable
     const getRes = await app.inject({ method: 'GET', url: `/results/${agenda.id}` });
     expect(getRes.statusCode).toBe(200);
