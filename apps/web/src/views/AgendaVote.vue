@@ -5,6 +5,9 @@ import { api } from '../api.js';
 import { session } from '../services/session.js';
 import { buildBallot, encryptBallot, obtainCredential, type EncryptedChoice, type PreparedCredential } from '../services/voting.js';
 
+import { phase, localTime, labels, useClock } from '../services/agendaWindow.js';
+
+const now = useClock();
 const props = defineProps<{ id: string }>();
 
 const agenda = ref<Agenda | null>(null);
@@ -25,6 +28,7 @@ onMounted(async () => {
   }
 });
 
+const state = computed(() => agenda.value && phase(agenda.value, now.value));
 const options = computed(() => agenda.value?.options ?? []);
 
 async function prepareBallot(): Promise<void> {
@@ -32,7 +36,7 @@ async function prepareBallot(): Promise<void> {
     error.value = 'please sign in first';
     return;
   }
-  if (!agenda.value || !selection.value) return;
+  if (busy.value || !agenda.value || phase(agenda.value, Date.now()) !== 'open' || !selection.value) return;
   busy.value = true;
   error.value = '';
   try {
@@ -40,6 +44,7 @@ async function prepareBallot(): Promise<void> {
       credential.value = await obtainCredential(agenda.value);
     }
     choices.value = encryptBallot(agenda.value, selection.value);
+    auditReveal.value = '';
     stage.value = 'audit-or-cast';
   } catch (e) {
     error.value = (e as Error).message;
@@ -63,7 +68,7 @@ function auditBallot(): void {
 }
 
 async function castBallot(): Promise<void> {
-  if (!agenda.value || !credential.value) return;
+  if (busy.value || !agenda.value || phase(agenda.value, Date.now()) !== 'open' || !credential.value) return;
   busy.value = true;
   error.value = '';
   try {
@@ -82,7 +87,7 @@ async function castBallot(): Promise<void> {
 
 <template>
   <div v-if="!agenda" class="panel">
-    <p v-if="error" class="error">{{ error }}</p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else class="muted">loading…</p>
   </div>
 
@@ -90,9 +95,14 @@ async function castBallot(): Promise<void> {
     <h1>{{ agenda.title }}</h1>
     <p class="muted">{{ agenda.description }}</p>
 
-    <div v-if="stage === 'pick'">
+    <div v-if="stage !== 'done' && state && state !== 'open'" role="status">
+      <p>{{ labels[state] }}</p>
+      <RouterLink :to="{ name: 'agendas' }">Back to agendas</RouterLink>
+    </div>
+    <div v-else-if="stage === 'pick'">
+      <p>Closes {{ localTime(agenda.closeAt) }}</p>
       <p v-if="auditReveal" class="ok">
-        audit complete — the revealed randomness matches your intended choice. re-encrypt and cast below.
+        This ballot was discarded. Review the values below privately. Prepare a fresh ballot to vote.
       </p>
       <pre v-if="auditReveal" style="white-space: pre-wrap">{{ auditReveal }}</pre>
 
@@ -101,6 +111,7 @@ async function castBallot(): Promise<void> {
         <input
           :id="opt.id"
           v-model="selection"
+          :disabled="busy"
           type="radio"
           name="choice"
           :value="opt.id"
@@ -110,19 +121,20 @@ async function castBallot(): Promise<void> {
       </div>
       <div class="actions">
         <button class="primary" :disabled="busy || !selection" @click="prepareBallot">
-          encrypt ballot
+          {{ busy ? 'Preparing…' : 'Prepare encrypted ballot' }}
         </button>
       </div>
     </div>
 
     <div v-else-if="stage === 'audit-or-cast'">
+      <p>Your choice <strong>{{ options.find(o => o.id === selection)?.label }}</strong></p>
       <h3>audit or cast?</h3>
       <p class="muted">
         you can audit this ballot (open it to verify it encrypts your choice honestly) or cast it.
         an audited ballot is spoiled and cannot be counted — you will re-encrypt fresh.
       </p>
       <div class="actions">
-        <button class="primary" :disabled="busy" @click="castBallot">cast</button>
+        <button class="primary" :disabled="busy" @click="castBallot">{{ busy ? 'Submitting…' : 'Cast ballot' }}</button>
         <button :disabled="busy" @click="auditBallot">audit (spoil and re-encrypt)</button>
       </div>
     </div>
@@ -137,6 +149,6 @@ async function castBallot(): Promise<void> {
       <RouterLink :to="{ name: 'agendas' }">back to agendas</RouterLink>
     </div>
 
-    <p v-if="error" class="error">{{ error }}</p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
   </div>
 </template>

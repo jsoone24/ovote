@@ -41,6 +41,9 @@ export const router = createRouter({
 });
 
 router.beforeEach((to) => {
+  if (to.name === 'agenda-vote' && !session.isLoggedIn.value) {
+    return { name: 'login', query: { agenda: String(to.params.id) } };
+  }
   if (!to.meta.requiresAdmin) return true;
   if (!session.isLoggedIn.value) return { name: 'login' };
   if (session.voter.value?.role !== 'admin') return { name: 'agendas' };

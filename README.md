@@ -32,6 +32,18 @@ The health check should return `{"status":"ok","chain":"memory"}`. Open [the web
 
 See the [election walkthrough](docs/OPERATIONS.md), [Docker Compose guide](deploy/compose/README.md) or [Fabric network setup](deploy/fabric/README.md) for the next steps.
 
+## Finding a vote
+
+The agenda list puts open votes first, ordered by the nearest deadline.
+Times use your device’s time zone. The API checks the deadline again when
+you cast. Refresh the list after an organizer changes the agenda status.
+
+Choose **Sign in to vote** to return to that agenda after entering the
+six-digit code. Preparing a ballot leaves it unsubmitted. **Cast ballot**
+submits it. Auditing discards the prepared ballot and displays sensitive
+choice details on your screen. Inspect them privately and prepare a new
+ballot before submitting. Keep the tracking code for your own records.
+
 ## How voting works
 
 The voter’s browser encrypts each choice and supplies proofs that the ballot selects exactly one option. The registrar checks the proofs before submitting the ballot. In Fabric mode, the chaincode stores encrypted ballots and proofs on the consortium ledger and checks the published tally. Keep personal information off the ledger.

@@ -23,7 +23,7 @@ async function logout(): Promise<void> {
 <template>
   <header>
     <RouterLink :to="{ name: 'agendas' }" style="color: var(--fg)"><strong>ovote</strong></RouterLink>
-    <nav style="display: flex; gap: 1rem; align-items: center">
+    <nav class="account">
       <template v-if="session.isLoggedIn.value">
         <RouterLink v-if="isAdmin" :to="{ name: 'admin-agendas' }">admin</RouterLink>
         <span class="muted">{{ session.voter.value?.email }} · {{ session.voter.value?.role }}</span>
@@ -33,6 +33,6 @@ async function logout(): Promise<void> {
     </nav>
   </header>
   <main>
-    <RouterView />
+    <RouterView :key="$route.path" />
   </main>
 </template>

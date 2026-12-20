@@ -1,65 +1,69 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import type { Agenda } from '@ovote/shared';
 import { api } from '../api.js';
 import { session } from '../services/session.js';
+import { labels, localTime, phase, useClock } from '../services/agendaWindow.js';
 
 const agendas = ref<Agenda[]>([]);
-const error = ref('');
-const router = useRouter();
-
-onMounted(async () => {
-  try {
-    const res = await api.listAgendas();
-    agendas.value = res.agendas;
-  } catch (e) {
-    error.value = (e as Error).message;
-  }
-});
-
-function go(a: Agenda): void {
-  if (a.status === 'tallied') router.push({ name: 'agenda-result', params: { id: a.id } });
-  else if (a.status === 'open') router.push({ name: 'agenda-vote', params: { id: a.id } });
-}
-
-function goTrustee(a: Agenda): void {
-  router.push({ name: 'agenda-trustee', params: { id: a.id } });
-}
-
-// Reactive — re-renders the trustee button when the user signs in or their
-// role changes during the session lifetime.
+const error = ref(false);
+const loading = ref(true);
+const now = useClock();
 const isTrustee = computed(() => session.voter.value?.role === 'trustee');
+const rows = computed(() => agendas.value.map(agenda => ({
+  agenda, state: phase(agenda, now.value),
+})).sort((a, b) => {
+  if (a.state === 'open' && b.state === 'open') return Date.parse(a.agenda.closeAt) - Date.parse(b.agenda.closeAt);
+  return Number(b.state === 'open') - Number(a.state === 'open');
+}));
+
+async function load() {
+  loading.value = true;
+  error.value = false;
+  try {
+    agendas.value = (await api.listAgendas()).agendas;
+  } catch {
+    error.value = true;
+  } finally {
+    loading.value = false;
+  }
+}
+onMounted(load);
 </script>
 
 <template>
-  <div class="panel">
-    <h1>agendas</h1>
-    <p v-if="!session.isLoggedIn.value" class="muted">
-      <RouterLink :to="{ name: 'login' }">sign in</RouterLink> to cast a ballot.
-    </p>
-    <p v-if="error" class="error">{{ error }}</p>
-    <p v-if="!error && agendas.length === 0" class="muted">no agendas yet.</p>
-
-    <ul style="list-style: none; padding: 0">
-      <li v-for="a in agendas" :key="a.id" class="option-row">
-        <div style="flex: 1">
-          <strong>{{ a.title }}</strong>
-          <div class="muted">{{ a.description }}</div>
-          <div class="muted">
-            <code>{{ a.status }}</code> · opens {{ new Date(a.openAt).toLocaleString() }} · closes {{ new Date(a.closeAt).toLocaleString() }}
-          </div>
+  <section aria-labelledby="agendas-heading">
+    <div class="list-heading">
+      <h1 id="agendas-heading">Agendas</h1>
+      <button :disabled="loading" @click="load">{{ error ? 'Retry' : 'Refresh' }}</button>
+    </div>
+    <p v-if="loading" role="status">Loading agendas…</p>
+    <p v-else-if="error" class="error" role="alert">Couldn’t load agendas. Check your connection and retry.</p>
+    <p v-else-if="!rows.length" class="muted">No agendas have been published yet.</p>
+    <ul v-else class="agenda-list">
+      <li v-for="{agenda, state} in rows" :key="agenda.id">
+        <div class="agenda-copy">
+          <strong :class="['phase', {ok: state === 'open'}]">{{ labels[state] }}</strong>
+          <h2>{{ agenda.title }}</h2>
+          <p v-if="agenda.description">{{ agenda.description }}</p>
+          <p v-if="state !== 'invalid'" class="muted">
+            <template v-if="state === 'upcoming' || state === 'draft'">
+              Opens <time :datetime="agenda.openAt">{{ localTime(agenda.openAt) }}</time> ·
+            </template>
+            {{ state === 'closed' || state === 'ended' || state === 'tallied' ? 'Closed' : 'Closes' }}
+            <time :datetime="agenda.closeAt">{{ localTime(agenda.closeAt) }}</time>
+          </p>
         </div>
-        <button v-if="a.status === 'open'" class="primary" @click="go(a)">vote</button>
-        <button v-else-if="a.status === 'tallied'" @click="go(a)">result</button>
-        <span v-else class="muted">{{ a.status }}</span>
-        <button
-          v-if="isTrustee && (a.status === 'closed' || a.status === 'tallied')"
-          @click="goTrustee(a)"
-        >
-          trustee
-        </button>
+        <div v-if="state === 'open' || state === 'tallied' || (isTrustee && state === 'closed')" class="agenda-links">
+          <RouterLink v-if="state === 'open'" class="vote-link"
+            :to="{name:'agenda-vote', params:{id: agenda.id}}">
+            {{ session.isLoggedIn.value ? 'Vote' : 'Sign in to vote' }}
+          </RouterLink>
+          <RouterLink v-if="state === 'tallied'" :to="{name:'agenda-result',params:{id:agenda.id}}">View results</RouterLink>
+          <RouterLink v-if="isTrustee && (state === 'closed' || state === 'tallied')"
+            :to="{name:'agenda-trustee',params:{id:agenda.id}}">Trustee tools</RouterLink>
+        </div>
       </li>
     </ul>
-  </div>
+  </section>
 </template>
