@@ -1,41 +1,47 @@
-# ovote compose stack
+# Run ovote with Docker Compose
 
-Full-stack local development environment: API + Web, with an optional link
-to the Fabric test-network under `deploy/fabric/`.
-
-## Stack
-
-- `api` — Node 24 / Fastify 5, listens on `:3000`
-- `web` — Vite build served by nginx on `:5173`
-- shared docker network `ovote`
-
-The stack defaults to `OVOTE_CHAIN_DRIVER=memory` — no Fabric is required
-to boot it. Set `OVOTE_CHAIN_DRIVER=fabric` and bring up
-`deploy/fabric` first if you want to exercise the on-chain bulletin board.
+The default stack runs the Fastify API and the nginx web client with an in-memory bulletin board. Docker Compose does not start Fabric. For a Fabric deployment, start the [test network](../fabric/README.md) separately.
 
 ## Quick start
 
-```bash
+Use Docker Compose 2.24.4 or later. From the repository root, create a local configuration. Keep an existing `.env` if you already have one.
+
+```sh
 cd deploy/compose
-cp .env.example .env        # edit as needed; at minimum set ADMIN_BOOTSTRAP_EMAIL
-docker compose up --build
+test -f .env || cp .env.example .env
 ```
 
-- Web UI: http://localhost:5173
-- API:    http://localhost:3000
+For a local demo, set `OVOTE_CHAIN_DRIVER=memory` and use a test address for `OVOTE_ADMIN_BOOTSTRAP_EMAIL`. The base Compose file passes empty SMTP strings when mail settings are missing. The API rejects those values. Save the following as `compose.local.yaml` in this directory to omit both settings and bind the demo to localhost.
 
-Logs show the OTP code whenever the web UI requests one (ConsoleMailer is
-wired by default — swap it for an SMTP transport in production).
+```yaml
+services:
+  api:
+    environment:
+      OVOTE_SMTP_URL: !reset null
+      OVOTE_SMTP_FROM: !reset null
+    ports: !override ["127.0.0.1:3000:3000"]
+  web:
+    ports: !override ["127.0.0.1:5173:80"]
+```
+
+Run these commands in the same shell.
+
+```sh
+export COMPOSE_FILE=docker-compose.yaml:compose.local.yaml
+docker compose config --quiet
+docker compose up --build -d
+docker compose logs -f api
+```
+
+When the API is listening, open [the web client](http://localhost:5173). Sign in with the bootstrap email and read the code in the API logs. Check [API health](http://localhost:3000/health) for `"chain":"memory"`. Use this setup only with test accounts. Keep login codes and logs private.
 
 ## Tear down
 
-```bash
-docker compose down -v
-```
-
-This removes the sqlite volume so the next boot starts fresh.
+Press Ctrl+C to stop following logs. In the same shell, run `docker compose down` to stop the stack and keep the SQLite volume. The in-memory bulletin board disappears when the API stops. Use `docker compose down -v` only to erase the volume as well, including its database and locally generated key.
 
 ## Fabric mode
+
+For a local Fabric test with the same console mailer, keep the local override above. For SMTP delivery, omit that override and configure a valid `OVOTE_SMTP_URL` and `OVOTE_SMTP_FROM` instead.
 
 When `OVOTE_CHAIN_DRIVER=fabric` is set, the API needs:
 
@@ -55,9 +61,10 @@ export OVOTE_CHAIN_DRIVER=fabric
 export OVOTE_FABRIC_CRYPTO_HOST_DIR=$(pwd)/../fabric/crypto-config
 docker compose \
   -f docker-compose.yaml \
+  -f compose.local.yaml \
   -f docker-compose.fabric.yaml \
   up --build
 ```
 
-See `deploy/fabric/README.md` for notes on the `ovote.role` certificate
+See the [Fabric guide](../fabric/README.md) for notes on the `ovote.role` certificate
 attribute the API identity needs.

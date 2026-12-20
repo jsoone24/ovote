@@ -1,6 +1,6 @@
 # ovote — operations guide
 
-This document covers everything needed to **run, test, and operate** an ovote deployment. It is written for the administrator (the person setting up an election) and the operator (the person running the infrastructure). Voter-facing information lives in the README.
+Administrators can use this guide to set up an election and publish results. Operators can use it to configure the API, manage keys and check the deployment.
 
 ## Contents
 
@@ -37,32 +37,7 @@ This document covers everything needed to **run, test, and operate** an ovote de
 
 ## Local development
 
-**Prereqs:** macOS or Linux, [mise](https://mise.jdx.dev) (`brew install mise`).
-
-```bash
-cd <repo-root>
-mise trust                          # review .mise.toml
-mise run bootstrap                  # installs Node 24, Go 1.26, activates pnpm
-mise exec -- pnpm install           # workspace deps
-mise exec -- pnpm -r run build      # build @ovote/shared and @ovote/crypto (other workspaces rebuild on demand)
-```
-
-Open two terminals:
-
-```bash
-# terminal 1 — API on :3000, memory-backed chain, ConsoleMailer
-mise exec -- env OVOTE_ADMIN_BOOTSTRAP_EMAIL=admin@example.test \
-  pnpm --filter @ovote/api run dev
-
-# terminal 2 — web on :5173 (proxies /api to :3000)
-mise exec -- pnpm --filter @ovote/web run dev
-```
-
-Open http://localhost:5173 in a browser.
-
-> **Dev mailer gotcha.** With `OVOTE_SMTP_URL` unset, OTP codes are **not emailed** — they're printed to the API terminal as `WARN OTP (dev mailer — do NOT run in production) { email, code }`. Grab the 6-digit `code` from there.
-
----
+Follow the [local demo](../README.md#quick-start) to install the tools, build the workspaces and sign in as a test administrator. The Vite server forwards `/api` requests to port 3000. With SMTP unset, the API prints login codes to its terminal. Use this mode only for local development.
 
 ## Roles and how to assign them
 
@@ -273,7 +248,7 @@ mise exec -- pnpm -r run test
 mise exec -- pnpm -r run typecheck
 
 # individual packages
-mise exec -- pnpm --filter @ovote/crypto run test    # 31 unit tests
+mise exec -- pnpm --filter @ovote/crypto run test
 mise exec -- pnpm --filter @ovote/api   run test     # e2e: full ballot lifecycle + trustee flow
 ```
 
@@ -291,15 +266,7 @@ The e2e test ([apps/api/src/e2e.test.ts](../apps/api/src/e2e.test.ts)) walks the
 
 ### Fabric integration smoke
 
-```bash
-cd deploy/compose
-cp .env.example .env          # fill in OVOTE_FABRIC_* values
-docker compose up --build     # brings up the Fabric test-network + API + web
-```
-
-See [deploy/fabric/README.md](../deploy/fabric/README.md) and [deploy/compose/README.md](../deploy/compose/README.md) for the full flow.
-
----
+Start the [Fabric test network](../deploy/fabric/README.md) and deploy the chaincode first. Leave the network running while you configure the [Compose overlay](../deploy/compose/README.md#fabric-mode). Check that `curl -fsS http://localhost:3000/health` reports `"chain":"fabric"` before testing an election. A healthy API alone does not verify that the chaincode is reachable.
 
 ## Production deployment
 

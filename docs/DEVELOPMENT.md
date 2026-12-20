@@ -1,68 +1,35 @@
-# Development Environment
+# Development environment
 
-All runtimes for this project are **project-scoped**. Nothing is installed into your global shell PATH; nothing writes outside this repo or its tool-managed cache directories.
-
-## What gets installed where
-
-| Tool   | Version pin        | Location                                     |
-|--------|--------------------|----------------------------------------------|
-| mise   | any recent         | `/opt/homebrew/bin/mise` (one global switcher, like `pyenv`) |
-| Node   | see `.mise.toml`   | `~/.local/share/mise/installs/node/<ver>`    |
-| Go     | see `.mise.toml`   | `~/.local/share/mise/installs/go/<ver>`      |
-| pnpm   | via corepack       | `./.cache/bin/` (project-local)              |
-| Go caches | —               | `./.cache/go/` (project-local, not `$HOME/go`) |
-| pnpm store | —              | `./.cache/pnpm/`                             |
-| Docker | desktop install    | `/Applications/Docker.app`                   |
-
-No shell profile (`~/.zshrc`, `~/.bashrc`, …) is modified.
+Run commands from the repository root on macOS or Linux. Install [mise](https://mise.jdx.dev/) first. On macOS with Homebrew, run `brew install mise`.
 
 ## One-time setup
 
-```sh
-brew install mise            # if not installed
-cd <this repo>
-mise trust                   # review and trust the .mise.toml
-mise run setup               # installs Node, Go, enables pnpm, installs deps
-```
-
-## Running commands
-
-Two options, your choice:
-
-### Option A — no shell activation (stricter isolation)
-
-Every command goes through `mise`:
+Review [`.mise.toml`](../.mise.toml) before running its tasks. It pins Node.js 24.15.0 and Go 1.26.2. Corepack reads the pnpm 10.33.1 pin from [package.json](../package.json).
 
 ```sh
-mise run doctor              # print resolved versions
-mise run api:dev             # backend dev server
-mise run web:dev             # frontend dev server
-mise run chaincode:test      # go tests
-
-mise exec -- node --version  # ad-hoc
-mise exec -- go build ./...
+mise trust
+mise run bootstrap
+mise run doctor
+mise exec -- pnpm install --frozen-lockfile
+mise exec -- pnpm -r --if-present build
 ```
 
-### Option B — auto-activate when you `cd` in (nicer UX)
+The bootstrap task installs the runtimes and creates local Corepack shims. Install the workspace dependencies separately as shown above. If `doctor` cannot find pnpm, rerun `mise run bootstrap` and check that `.cache/bin` contains the shims.
 
-Add this line **yourself** to your `~/.zshrc`:
+## Daily commands
 
-```sh
-eval "$(mise activate zsh)"
-```
+| Task | Command |
+|---|---|
+| Start the API in watch mode | `mise run api:dev` |
+| Start the web client | `mise run web:dev` |
+| Check TypeScript types | `mise exec -- pnpm -r --if-present typecheck` |
+| Run workspace tests | `mise exec -- pnpm -r --if-present test` |
+| Run Go tests from the chaincode module | `mise run chaincode:test` |
 
-Then `node`, `go`, `pnpm` are on PATH only while you are inside this repo. `cd` out and they disappear.
+Start the API and web client in separate terminals. The [first login walkthrough](../README.md#quick-start) sets up a test administrator and explains where to find the login code. For containers, see [Compose](../deploy/compose/README.md) and the [Fabric test network](../deploy/fabric/README.md).
 
-## Container runtime
+## Where files go
 
-Fabric test-network, Mongo, RabbitMQ/Redis, and per-service containers run under **Docker Desktop** (already installed on this machine). Project compose files will live under `deploy/compose/` once the Phase 2 upgrade begins. No containers are started by the setup task — you bring up only what you need.
+mise manages runtime installations under its data directory, normally `~/.local/share/mise/installs`. The project keeps Go caches in `.cache/go`, the pnpm store in `.cache/pnpm/store` and shims in `.cache/bin`. Other projects may use the same Node and Go installations.
 
-## Uninstall / cleanup
-
-```sh
-mise uninstall node go       # remove project runtimes
-rm -rf .cache                # clear project-local caches
-brew uninstall mise          # if you also want to remove the switcher
-```
-
-Nothing else needs unwinding.
+Use `mise exec -- <command>` to run a command with the project tools without editing your shell profile. For automatic activation in zsh, follow the [mise activation guide](https://mise.jdx.dev/getting-started.html).

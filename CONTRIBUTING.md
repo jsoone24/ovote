@@ -15,16 +15,7 @@ Thanks for taking the time to look at the code. This document is the short versi
 
 ## Local setup
 
-The repo uses [`mise`](https://mise.jdx.dev/) so every toolchain (Node, Go, pnpm) is project-scoped and pinned. After cloning:
-
-```bash
-mise install
-pnpm install --frozen-lockfile
-```
-
-That's the whole bootstrap. Everything else is pnpm and go.
-
----
+Follow the [one-time setup](docs/DEVELOPMENT.md#one-time-setup) to install the pinned tools and build the workspace. The commands below assume mise is active in your shell. Otherwise prefix individual tool commands with `mise exec --`.
 
 ## The build, test, lint loop
 
@@ -37,7 +28,7 @@ That's the whole bootstrap. Everything else is pnpm and go.
 | Vet (Go chaincode) | `( cd chaincode/ovote && go vet ./... )` |
 | Run dev API | `pnpm --filter @ovote/api dev` |
 | Run dev Web | `pnpm --filter @ovote/web dev` |
-| Full-stack docker | `( cd deploy/compose && docker compose up --build )` |
+| Full-stack docker | [Local Compose setup](deploy/compose/README.md#quick-start) |
 
 CI (`.github/workflows/ci.yml`) runs all of the above on every PR plus a Docker image build. PRs that don't go green in CI do not merge.
 

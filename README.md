@@ -1,32 +1,48 @@
 # ovote
 
-End-to-end verifiable consortium voting on Hyperledger Fabric.
+ovote lets organizations run elections and verify the published tally. You can try it locally with an in-memory bulletin board or connect the API to a Hyperledger Fabric network.
 
-> ### ⚠ Scope notice
->
-> **ovote is designed for consortium and organizational voting** — unions, universities, shareholder votes, cooperatives, professional societies, political-party internal primaries, and similar private elections.
->
-> **ovote is NOT fit for, and must not be used for, public government elections** (federal, state, provincial, municipal, or equivalent). The research consensus is that internet voting cannot currently be made secure for public office. Paper ballots with risk-limiting audits remain the standard. See [ADR 0001](docs/adr/0001-scope-and-compliance.md).
+> **Use ovote only for internal elections.** Examples include union ballots, university elections, shareholder votes, cooperatives, professional societies and internal party primaries. Do not use it for elections to public office at any level. [ADR 0001](docs/adr/0001-scope-and-compliance.md) explains the risks of internet voting and the role of paper ballots and risk-limiting audits.
 
----
+## Quick start
 
-## What it is
+For a local demo on macOS or Linux, install [mise](https://mise.jdx.dev/) and review [`.mise.toml`](.mise.toml) before trusting it. From the repository root, run the following commands.
 
-A voting system built on four primitives:
+```sh
+mise trust
+mise run bootstrap
+mise exec -- pnpm install --frozen-lockfile
+mise exec -- pnpm -r --if-present build
+```
 
-- **Threshold ElGamal encryption** — each ballot is encrypted under a public key jointly controlled by trustees drawn from distinct consortium organizations. No single party, and no coalition below the threshold, can decrypt any individual ballot.
-- **Disjunctive zero-knowledge proofs** — every submitted ballot carries a proof that each option encrypts `0` or `1`, plus a Chaum-Pedersen proof that the options sum to exactly `1`. The registrar never sees a malformed ballot, and a malicious client cannot stuff multiple votes into one envelope.
-- **Homomorphic tally** — trustees jointly decrypt only the aggregate sum, recovered from the threshold-encrypted ciphertexts via Lagrange interpolation. Individual ballots are never decrypted.
-- **Hyperledger Fabric bulletin board** — ballots and proofs are published to an append-only consortium ledger. No personally identifiable information is ever written on-chain. The chaincode independently re-runs the full tally crypto so a compromised admin cannot publish a fabricated result.
+Start the API with a test administrator account. Leave `OVOTE_SMTP_URL` unset for this demo.
+
+```sh
+mise exec -- env OVOTE_ADMIN_BOOTSTRAP_EMAIL=admin@example.test pnpm --filter @ovote/api run dev
+```
+
+In a second terminal at the repository root, check the API and start the web client.
+
+```sh
+curl -fsS http://127.0.0.1:3000/health
+mise run web:dev
+```
+
+The health check should return `{"status":"ok","chain":"memory"}`. Open [the web client](http://localhost:5173), enter `admin@example.test` and use the six-digit code printed in the API terminal. Keep those logs private. Restarting the API clears the in-memory bulletin board.
+
+See the [election walkthrough](docs/OPERATIONS.md), [Docker Compose guide](deploy/compose/README.md) or [Fabric network setup](deploy/fabric/README.md) for the next steps.
+
+## How voting works
+
+The voter’s browser encrypts each choice and supplies proofs that the ballot selects exactly one option. The registrar checks the proofs before submitting the ballot. In Fabric mode, the chaincode stores encrypted ballots and proofs on the consortium ledger and checks the published tally. Keep personal information off the ledger.
+
+Trustees from separate organizations contribute decryption shares for the aggregate tally. Ballot secrecy depends on fewer than the required number of trustees colluding. The normal tally process never decrypts individual ballots.
 
 ## Security and privacy claims
 
-See [ADR 0002](docs/adr/0002-security-properties.md) for the full property table. In short:
+[ADR 0002](docs/adr/0002-security-properties.md) lists the assumptions behind ballot integrity, secrecy, end-to-end verification, ledger immutability and eligibility checks. It also covers Sybil resistance, the use of blind signatures to separate voter identities from ballots, and the limits of receipt-freeness.
 
-- **Claimed:** ballot integrity, ballot secrecy (under threshold trust), end-to-end verifiability, immutability, eligibility/Sybil resistance, voter↔ballot non-linkability via blind-signed credentials, partial receipt-freeness.
-- **Not claimed:** compromised-device resistance, coercion resistance, network-level anonymity, denial-of-service resistance, fitness for public elections.
-
----
+The design offers no protection against a compromised voter device, coercion or denial of service. It does not provide network anonymity.
 
 ## Repository layout
 
@@ -49,7 +65,6 @@ chaincode/
 deploy/
   compose/          Docker Compose for local API+Web (memory or fabric driver)
   fabric/           Minimal Fabric 2.5 LTS test-network (1 orderer, 2 peer orgs)
-  k8s/              Reserved for production helm charts
 docs/
   API.md            HTTP endpoint reference (every route, payload, rate limit)
   OPERATIONS.md     Architecture, deployment, end-to-end election walkthrough,
@@ -63,31 +78,14 @@ docs/
 
 ---
 
-## Quick start
+## Run the tests
 
-Prerequisites: [`mise`](https://mise.jdx.dev/) (everything else — Node 24, Go 1.23, pnpm — is project-scoped via `.mise.toml`).
+After the build, run both suites from the repository root.
 
-```bash
-# 1. Install all toolchains and JS deps
-mise install
-pnpm install --frozen-lockfile
-
-# 2. Run the test suite (TypeScript + Go)
-pnpm -r --if-present test
-( cd chaincode/ovote && go test ./... )
-
-# 3. Boot the full stack locally (memory chain, no Fabric required)
-cd deploy/compose
-cp .env.example .env       # at minimum set OVOTE_ADMIN_BOOTSTRAP_EMAIL
-docker compose up --build
-# Web UI:   http://localhost:5173
-# API:      http://localhost:3000
-# OTP code: scroll the API logs (ConsoleMailer)
+```sh
+mise exec -- pnpm -r --if-present test
+mise run chaincode:test
 ```
-
-For the Fabric-backed flow see [`deploy/fabric/README.md`](deploy/fabric/README.md) and [`deploy/compose/README.md`](deploy/compose/README.md).
-
----
 
 ## Documentation index
 
@@ -99,7 +97,7 @@ For the Fabric-backed flow see [`deploy/fabric/README.md`](deploy/fabric/README.
 | Auditors / Security reviewers | [docs/adr/0002-security-properties.md](docs/adr/0002-security-properties.md), [docs/adr/0003-cryptographic-scheme.md](docs/adr/0003-cryptographic-scheme.md), [docs/adr/0005-on-chain-proof-verification.md](docs/adr/0005-on-chain-proof-verification.md) |
 | Architecture overview | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 
-Each major package also has its own README:
+Package guides are available for
 [packages/shared](packages/shared/README.md), [packages/crypto](packages/crypto/README.md), [apps/api](apps/api/README.md), [apps/web](apps/web/README.md), [chaincode/ovote](chaincode/ovote/README.md).
 
 ---

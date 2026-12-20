@@ -33,8 +33,9 @@ cd deploy/fabric
 ./scripts/bootstrap-binaries.sh     # one-time: fetch cryptogen/configtxgen/peer
 ./scripts/network-up.sh             # generate crypto, start containers, create channel
 ./scripts/chaincode-deploy.sh       # package + install + approve + commit chaincode
-./scripts/network-down.sh           # tear everything down and wipe state
 ```
+
+Leave the network running while you connect the API. When you finish testing, run `./scripts/network-down.sh` from `deploy/fabric` only if you want to tear down the network and erase its state.
 
 Generated material (`crypto-config/`, `channel-artifacts/`, `bin/`) is
 git-ignored. All data lives under `deploy/fabric/` — no system-wide state.
