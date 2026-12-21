@@ -1,61 +1,29 @@
 #!/usr/bin/env bash
-# chaincode-deploy.sh — package, install, approve, and commit the ovote
-# chaincode onto both peer orgs on the channel.
-
 set -euo pipefail
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/_env.sh"
-
-REPO_ROOT="$(cd "$ROOT/../.." && pwd)"
-CHAINCODE_PATH="$REPO_ROOT/chaincode/ovote"
-PACKAGE="$ROOT/${CHAINCODE_NAME}.tar.gz"
-
+source "$(dirname "$0")/_env.sh"
 cd "$ROOT"
-
-echo "==> packaging chaincode (${CHAINCODE_LABEL})"
-peer lifecycle chaincode package "$PACKAGE" \
-  --path "$CHAINCODE_PATH" \
-  --lang golang \
-  --label "$CHAINCODE_LABEL"
-
-install_on() {
-  local org=$1
+if [[ -e bin/ovote-cc ]]; then echo "Use a clean rehearsal directory" >&2; exit 1; fi
+(cd ../../chaincode/ovote && GOOS=linux CGO_ENABLED=0 go build -o "$ROOT/bin/ovote-cc" .)
+chmod 755 bin/ovote-cc
+for org in 1 2; do
   peer_env "$org"
-  echo "==> installing chaincode on org${org}"
-  peer lifecycle chaincode install "$PACKAGE"
-}
-
-install_on 1
-install_on 2
-
-peer_env 1
-PACKAGE_ID="$(peer lifecycle chaincode queryinstalled --output json \
-  | grep -o "\"package_id\": *\"${CHAINCODE_LABEL}:[a-f0-9]*\"" \
-  | head -1 | awk -F'"' '{print $4}')"
-if [ -z "$PACKAGE_ID" ]; then
-  echo "could not determine package id" >&2
-  exit 1
-fi
-echo "package id: $PACKAGE_ID"
-
-approve_on() {
-  local org=$1
-  peer_env "$org"
-  echo "==> approving chaincode for org${org}"
-  peer lifecycle chaincode approveformyorg \
-    -o localhost:7050 \
-    --ordererTLSHostnameOverride orderer.ovote.local \
-    --tls --cafile "$ORDERER_CA" \
-    --channelID "$CHANNEL_NAME" \
-    --name "$CHAINCODE_NAME" \
-    --version "$CHAINCODE_VERSION" \
-    --package-id "$PACKAGE_ID" \
-    --sequence "$CHAINCODE_SEQUENCE"
-}
-
-approve_on 1
-approve_on 2
+  dir="$ROOT/channel-artifacts/cc$org"
+  mkdir -p "$dir"
+  name="ovote-cc-$org"
+  echo '{"type":"ccaas","label":"ovote_'$org'"}' > "$dir/metadata.json"
+  echo '{"address":"'$name':9999","dial_timeout":"10s","tls_required":false}' > "$dir/connection.json"
+  tar czf "$dir/code.tar.gz" -C "$dir" connection.json
+  package="$dir/ovote.tar.gz"
+  tar czf "$package" -C "$dir" metadata.json code.tar.gz
+  id=$(peer lifecycle chaincode calculatepackageid "$package")
+  peer lifecycle chaincode install "$package"
+  docker run --label ovote.rehearsal=1 --name "$name" -d --network ovote-fabric --read-only --cap-drop ALL \
+    -e OVOTE_REHEARSAL_CCID="$id" -e GOMAXPROCS=2 \
+    -v "$ROOT/bin/ovote-cc:/ovote:ro" --entrypoint /ovote hyperledger/fabric-peer:2.5
+  peer lifecycle chaincode approveformyorg -o 127.0.0.1:7050 --tls --cafile "$ORDERER_CA" \
+    --channelID "$CHANNEL_NAME" --name "$CHAINCODE_NAME" --version "$CHAINCODE_VERSION" \
+    --package-id "$id" --sequence "$CHAINCODE_SEQUENCE"
+done
 
 peer_env 1
 echo "==> checking commit readiness"
@@ -68,16 +36,16 @@ peer lifecycle chaincode checkcommitreadiness \
 
 echo "==> committing chaincode definition"
 peer lifecycle chaincode commit \
-  -o localhost:7050 \
+  -o 127.0.0.1:7050 \
   --ordererTLSHostnameOverride orderer.ovote.local \
   --tls --cafile "$ORDERER_CA" \
   --channelID "$CHANNEL_NAME" \
   --name "$CHAINCODE_NAME" \
   --version "$CHAINCODE_VERSION" \
   --sequence "$CHAINCODE_SEQUENCE" \
-  --peerAddresses localhost:7051 \
+  --peerAddresses 127.0.0.1:7051 \
   --tlsRootCertFiles "$ROOT/crypto-config/peerOrganizations/org1.ovote.local/peers/peer0.org1.ovote.local/tls/ca.crt" \
-  --peerAddresses localhost:9051 \
+  --peerAddresses 127.0.0.1:9051 \
   --tlsRootCertFiles "$ROOT/crypto-config/peerOrganizations/org2.ovote.local/peers/peer0.org2.ovote.local/tls/ca.crt"
 
 echo

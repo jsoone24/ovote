@@ -3,6 +3,8 @@ import { createPrivateKey } from 'node:crypto';
 import { join } from 'node:path';
 import * as grpc from '@grpc/grpc-js';
 import {
+  CommitError,
+  StatusCode,
   connect,
   signers,
   type Contract,
@@ -11,7 +13,7 @@ import {
 } from '@hyperledger/fabric-gateway';
 import type { Agenda, Ballot, TallyProof, TrusteeDecryptionShare } from '@ovote/shared';
 import type { Config } from '../config.js';
-import { CredentialAlreadyUsedError, type ChainGateway } from './chain.js';
+import { AgendaNotFoundError, LedgerReadError, BallotConflictError, CredentialAlreadyUsedError, type ChainGateway } from './chain.js';
 
 // FabricChain routes every ChainGateway call through @hyperledger/fabric-gateway
 // to the on-chain `ovote` contract. Writes use submitTransaction (full
@@ -54,7 +56,13 @@ export class FabricChain implements ChainGateway {
     const keyPem = readFileSync(join(keystoreDir, keyFiles[0]!));
     const signer = signers.newPrivateKeySigner(createPrivateKey(keyPem));
 
-    const gateway = connect({ client, identity, signer });
+    const gateway = connect({
+      client, identity, signer,
+      evaluateOptions: () => ({ deadline: Date.now() + 30_000 }),
+      endorseOptions: () => ({ deadline: Date.now() + 60_000 }),
+      submitOptions: () => ({ deadline: Date.now() + 30_000 }),
+      commitStatusOptions: () => ({ deadline: Date.now() + 90_000 }),
+    });
     const network = gateway.getNetwork(config.OVOTE_FABRIC_CHANNEL);
     const contract = network.getContract(config.OVOTE_FABRIC_CHAINCODE);
 
@@ -106,22 +114,33 @@ export class FabricChain implements ChainGateway {
   // ---- reads ---------------------------------------------------------------
 
   async getAgenda(agendaId: string): Promise<Agenda> {
-    const raw = await this.evaluate('GetAgenda', agendaId);
-    return JSON.parse(raw) as Agenda;
+    try {
+      const raw = await this.evaluate('GetAgenda', agendaId);
+      return JSON.parse(raw) as Agenda;
+    } catch (err) {
+      if (err instanceof Error && /agenda ".*" not found/.test(err.message)) throw new AgendaNotFoundError();
+      throw new LedgerReadError();
+    }
   }
 
   async listAgendas(): Promise<Agenda[]> {
     const raw = await this.evaluate('ListAgendas');
+    // Contract API encodes a nil Go slice as an empty payload.
+    if (!raw) return [];
     return (JSON.parse(raw) as Agenda[] | null) ?? [];
   }
 
   async listBallots(agendaId: string): Promise<Ballot[]> {
     const raw = await this.evaluate('ListBallots', agendaId);
+    // Contract API encodes a nil Go slice as an empty payload.
+    if (!raw) return [];
     return (JSON.parse(raw) as Ballot[] | null) ?? [];
   }
 
   async listDecryptionShares(agendaId: string): Promise<TrusteeDecryptionShare[]> {
     const raw = await this.evaluate('ListDecryptionShares', agendaId);
+    // Contract API encodes a nil Go slice as an empty payload.
+    if (!raw) return [];
     return (JSON.parse(raw) as TrusteeDecryptionShare[] | null) ?? [];
   }
 
@@ -142,6 +161,9 @@ export class FabricChain implements ChainGateway {
     try {
       return await this.contract.submitTransaction(name, ...args);
     } catch (err) {
+      if (name === 'CastBallot' && err instanceof CommitError && err.code === StatusCode.MVCC_READ_CONFLICT) {
+        throw new BallotConflictError('Concurrent update. Check the ballot receipt before retrying.');
+      }
       throw toError(err, name);
     }
   }

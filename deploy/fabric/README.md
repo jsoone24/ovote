@@ -1,84 +1,108 @@
-# ovote Fabric test-network
+# Local Fabric voting rehearsal
 
-A minimal Hyperledger Fabric 2.5 LTS test-network for local development and
-integration testing of the `chaincode/ovote` contract.
+Use a disposable checkout and a local Docker engine. Two peer organizations
+(Org1MSP and Org2MSP) endorse transactions on `ovote-channel`. Each runs one
+peer and one Go chaincode service. A single Raft orderer batches transactions
+in groups of up to ten with a two-second timeout. All five containers share
+one machine. This setup cannot demonstrate independent custody or Raft failover.
 
-## Topology
+## Start from the repository root
 
-- 1 orderer (Raft, single node) — `orderer.ovote.local`
-- 2 peer organizations, each with 1 peer:
-  - `Org1MSP` / `peer0.org1.ovote.local` (registrars + voters)
-  - `Org2MSP` / `peer0.org2.ovote.local` (auditors + trustees)
-- 1 channel: `ovote-channel`
-
-The topology is intentionally small — enough to exercise endorsement across
-two orgs while fitting on a developer laptop. Production deployments should
-add more peers, a Raft cluster of 3–5 orderers, HSM-backed MSPs, and TLS
-termination handled by your existing ingress.
-
-## Prerequisites
-
-- Docker 24+ with compose plugin
-- Fabric binaries (`cryptogen`, `configtxgen`, `peer`) 2.5.x on `PATH` —
-  run `scripts/bootstrap-binaries.sh` to install them under
-  `deploy/fabric/bin/` without touching anything else on your system.
-
-Everything runs inside a dedicated docker network `ovote-fabric`; nothing
-is installed globally.
-
-## Quick start
+Use Linux, Bash, Go 1.23+, Node 24, pnpm 10, Python 3 with `cryptography`,
+curl, tar, Docker with Compose v2 and the Fabric 2.5 images. The bootstrap
+script downloads the Fabric CLI tools from GitHub into this checkout.
 
 ```bash
+pnpm install --frozen-lockfile
+pnpm build
 cd deploy/fabric
-./scripts/bootstrap-binaries.sh     # one-time: fetch cryptogen/configtxgen/peer
-./scripts/network-up.sh             # generate crypto, start containers, create channel
-./scripts/chaincode-deploy.sh       # package + install + approve + commit chaincode
+bash scripts/bootstrap-binaries.sh
+bash scripts/network-up.sh
+bash scripts/chaincode-deploy.sh
+python3 scripts/issue-test-relay.py
+bash scripts/smoke-test.sh
+cd ../..
 ```
 
-Leave the network running while you connect the API. When you finish testing, run `./scripts/network-down.sh` from `deploy/fabric` only if you want to tear down the network and erase its state.
+The peers use Fabric's external chaincode builder. The chaincode ports stay
+inside the Docker network and use plaintext there. The API connects to the
+Org1 gateway over TLS on loopback. Keep this network isolated. Do not connect
+other containers to it or expose the host ports.
 
-Generated material (`crypto-config/`, `channel-artifacts/`, `bin/`) is
-git-ignored. All data lives under `deploy/fabric/` — no system-wide state.
+The default cryptogen administrator lacks the required application attributes.
+The Python helper uses the disposable Org1 CA to issue a two-day client
+certificate with the admin, registrar and trustee roles for the test API.
+Never reuse these keys or the helper with a live CA. An independently operated
+consortium needs its own enrollment, role separation and trust policies.
 
-## Environment for the API
+## Exercise the API
 
-After `network-up.sh` and `chaincode-deploy.sh` complete, the API can talk
-to Fabric with:
+Run in a dedicated shell. Each test creates an election on the ledger. Test
+voter records and OTPs stay in a temporary database and a local mail fixture.
+Use only synthetic data. Keep the generated key directories out of archives.
 
-```
-OVOTE_CHAIN_DRIVER=fabric
-OVOTE_FABRIC_CHANNEL=ovote-channel
-OVOTE_FABRIC_CHAINCODE=ovote
-OVOTE_FABRIC_MSP_ID=Org1MSP
-OVOTE_FABRIC_PEER_ENDPOINT=peer0.org1.ovote.local:7051
-OVOTE_FABRIC_PEER_HOSTNAME_OVERRIDE=peer0.org1.ovote.local
-OVOTE_FABRIC_TLS_ROOT_CERT=deploy/fabric/crypto-config/peerOrganizations/org1.ovote.local/peers/peer0.org1.ovote.local/tls/ca.crt
-OVOTE_FABRIC_SIGNCERT=deploy/fabric/crypto-config/peerOrganizations/org1.ovote.local/users/Admin@org1.ovote.local/msp/signcerts/Admin@org1.ovote.local-cert.pem
-OVOTE_FABRIC_KEYSTORE_DIR=deploy/fabric/crypto-config/peerOrganizations/org1.ovote.local/users/Admin@org1.ovote.local/msp/keystore
-```
-
-## Role attribute on the API identity
-
-Chaincode reads the `ovote.role` attribute from the caller's certificate to
-gate each method. Because the API is a trusted relay that performs every
-role on behalf of end users (admin → create agenda, registrar → forward
-ballots, trustee → submit shares), the attribute is a comma-separated list
-on a single cert, e.g. `ovote.role=admin,registrar,trustee`.
-
-`cryptogen` (used by this dev network) does not issue certs with custom
-attributes. Production deployments must use fabric-ca to register the API
-identity with the desired roles, for example:
-
-```
-fabric-ca-client register \
-  --id.name api-gateway \
-  --id.attrs "ovote.role=admin,registrar,trustee:ecert"
-fabric-ca-client enroll -u https://api-gateway:PASS@ca.org1.ovote.local:7054
+```bash
+source deploy/fabric/scripts/relay-env.sh
+pnpm --filter @ovote/api exec vitest run src/e2e.test.ts
+OVOTE_TEST_RACE=1 pnpm --filter @ovote/api exec vitest run src/e2e.test.ts
+OVOTE_TEST_VOTERS=100 OVOTE_TEST_CONCURRENCY=10 \
+  pnpm --filter @ovote/api exec vitest run src/e2e.test.ts
 ```
 
-If you want hard separation between roles, issue one identity per role and
-run three gateway clients. The chaincode will accept both models — it only
-checks that the required role appears in `ovote.role`.
+The race submits the same signed ballot ten times. Expect one success and
+nine conflicts. In load mode the test prepares distinct credentials and
+encrypted ballots through the real API handlers with Fastify injection.
+It uses the 2048-bit test setting for the registrar key. The default is 3072.
+Only ballot submission uses HTTP sockets, with a different Linux loopback
+address per voter. The API and load generator share a Node process.
+Each HTTP response includes gateway commit confirmation on success.
 
-The Fabric gateway driver is a v2 task (see `docs/adr/0005`); v1 uses
-`OVOTE_CHAIN_DRIVER=memory`.
+The JSON line shows the election ID, preparation time, HTTP status counts,
+successful submissions per second, and latency percentiles in milliseconds.
+Wait for the test to finish. It checks ballot IDs, closes voting, submits
+two trustees' shares and checks the published result against the known votes.
+Use the printed election ID to compare both peers when writes have stopped.
+
+```bash
+bash deploy/fabric/scripts/smoke-test.sh "$AGENDA_ID" 100
+bash deploy/fabric/scripts/check-endorsements.sh
+```
+
+The endorsement check reads the orderer's blocks. Its counts include proposals
+invalidated during commit. Only the peer state comparison counts recorded votes.
+
+## Test loss of one peer
+
+On an idle network after at least one election, the following command stops
+Org2, checks the read and write paths, restarts Org2 and creates a new draft.
+It needs the built API and the same checkout that started Docker.
+
+```bash
+bash deploy/fabric/scripts/test-peer-recovery.sh --interrupt-local-org2
+```
+
+## Clean up
+
+Exit the rehearsal shell to clear its environment variables. To permanently
+delete the local test ledger, containers, test keys and chaincode executable,
+run this from the original checkout.
+
+```bash
+bash deploy/fabric/scripts/network-down.sh --wipe-test-state
+```
+
+The downloaded tools and images remain cached. Use a new directory for a new
+network if you need to keep a previous ledger, and stop the old containers first.
+
+## Browser check
+
+With Python Playwright and Chromium installed, run the following in the
+rehearsal shell from the repository root while port 5173 is free.
+
+```bash
+python3 tests/browser_rehearsal.py --test-fabric
+```
+
+The test creates its own election, opens the ballot on a narrow viewport,
+drops the successful response, checks the receipt and publishes the tally.
+Without the flag, the browser test and ordinary demo use memory storage.

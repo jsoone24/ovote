@@ -19,12 +19,12 @@ if [ ! -x "$ROOT/bin/cryptogen" ]; then
 fi
 
 echo "==> generating crypto material"
-rm -rf crypto-config channel-artifacts
+if [[ -e crypto-config || -e channel-artifacts ]]; then echo "Use a fresh test directory"; exit 1; fi
 cryptogen generate --config=crypto-config.yaml --output=crypto-config
 
 echo "==> generating channel genesis block"
 mkdir -p channel-artifacts
-configtxgen \
+FABRIC_CFG_PATH="$ROOT" configtxgen \
   -profile OvoteChannel \
   -channelID "$CHANNEL_NAME" \
   -outputBlock "channel-artifacts/${CHANNEL_NAME}.block"
@@ -34,10 +34,11 @@ docker compose -f "$COMPOSE_FILE" up -d
 
 echo "==> waiting for orderer admin endpoint"
 for i in $(seq 1 30); do
-  if curl -sk --cert "$ORDERER_ADMIN_TLS_CERT" --key "$ORDERER_ADMIN_TLS_KEY" \
-      --cacert "$ORDERER_CA" https://localhost:7053/participation/v1/channels >/dev/null; then
+  if curl -fs --cert "$ORDERER_ADMIN_TLS_CERT" --key "$ORDERER_ADMIN_TLS_KEY" \
+      --cacert "$ORDERER_CA" https://127.0.0.1:7053/participation/v1/channels >/dev/null; then
     break
   fi
+  if [[ $i == 30 ]]; then echo 'Orderer readiness timed out' >&2; exit 1; fi
   sleep 1
 done
 
@@ -45,10 +46,19 @@ echo "==> joining orderer to channel ${CHANNEL_NAME}"
 osnadmin channel join \
   --channelID "$CHANNEL_NAME" \
   --config-block "channel-artifacts/${CHANNEL_NAME}.block" \
-  -o localhost:7053 \
+  -o 127.0.0.1:7053 \
   --ca-file "$ORDERER_CA" \
   --client-cert "$ORDERER_ADMIN_TLS_CERT" \
   --client-key "$ORDERER_ADMIN_TLS_KEY"
+
+for org in 1 2; do
+  peer_env "$org"
+  for i in $(seq 1 30); do
+    if peer channel list >/dev/null 2>&1; then break; fi
+    if [[ $i == 30 ]]; then echo "Org$org readiness timed out" >&2; exit 1; fi
+    sleep 1
+  done
+done
 
 echo "==> peer0.org1 joining channel"
 peer_env 1
@@ -61,8 +71,8 @@ peer channel join -b "channel-artifacts/${CHANNEL_NAME}.block"
 echo
 echo "ovote-fabric is up."
 echo "  channel: ${CHANNEL_NAME}"
-echo "  orderer: localhost:7050 (admin 7053)"
-echo "  peer0.org1: localhost:7051"
-echo "  peer0.org2: localhost:9051"
+echo "  orderer: 127.0.0.1:7050 (admin 7053)"
+echo "  peer0.org1: 127.0.0.1:7051"
+echo "  peer0.org2: 127.0.0.1:9051"
 echo
 echo "next: ./scripts/chaincode-deploy.sh"

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { parseBallot } from '@ovote/shared';
-import { CredentialAlreadyUsedError, type ChainGateway } from '../services/chain.js';
+import { missingAgenda, BallotConflictError, CredentialAlreadyUsedError, type ChainGateway } from '../services/chain.js';
 import { verifyBallot } from '../services/ballot-verifier.js';
 
 export interface BallotDeps {
@@ -16,7 +16,7 @@ export function ballotRoutes(deps: BallotDeps) {
     app.post('/ballots', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
       const ballot = parseBallot(req.body);
 
-      const agenda = await deps.chain.getAgenda(ballot.agendaId).catch(() => null);
+      const agenda = await deps.chain.getAgenda(ballot.agendaId).catch(missingAgenda);
       if (!agenda) return reply.code(404).send({ error: 'agenda not found' });
       if (agenda.status !== 'open') return reply.code(409).send({ error: 'agenda not open' });
       const now = Date.now();
@@ -30,10 +30,10 @@ export function ballotRoutes(deps: BallotDeps) {
       try {
         await deps.chain.castBallot(ballot);
       } catch (err) {
-        if (err instanceof CredentialAlreadyUsedError) {
+        if (err instanceof CredentialAlreadyUsedError || err instanceof BallotConflictError) {
           return reply.code(409).send({ error: err.message });
         }
-        return reply.code(500).send({ error: `chain rejected ballot: ${(err as Error).message}` });
+        return reply.code(503).send({ error: 'Unable to confirm ballot. Check the receipt before retrying.' });
       }
 
       reply.code(201).send({ id: ballot.id, status: 'recorded' });

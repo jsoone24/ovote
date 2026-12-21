@@ -1,3 +1,4 @@
+import { LedgerReadError } from './services/chain.js';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
 import cors from '@fastify/cors';
 import sensible from '@fastify/sensible';
@@ -42,6 +43,7 @@ export async function buildServer(deps: AppDeps) {
   // its 500 so we still see it in logs.
   app.setErrorHandler((err: unknown, req, reply) => {
     if (reply.sent) return;
+    if (err instanceof LedgerReadError) return reply.code(503).send({ error: err.message });
     if (err instanceof ZodError) {
       const msg = err.issues.map((i) => `${i.path.join('.') || '<root>'}: ${i.message}`).join('; ');
       return reply.code(400).send({ error: `invalid request: ${msg}` });

@@ -1,27 +1,19 @@
 #!/usr/bin/env bash
-# network-down.sh — tear down the ovote Fabric test-network and wipe state.
-
+# Deletes only the disposable local network. Run in the original checkout.
 set -euo pipefail
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/_env.sh"
-
+source "$(dirname "$0")/_env.sh"
 cd "$ROOT"
-
-docker compose -f "$COMPOSE_FILE" down -v --remove-orphans || true
-
-rm -rf crypto-config channel-artifacts
-# Remove packaged chaincode leftovers from the host.
-rm -f "$ROOT/${CHAINCODE_NAME}.tar.gz"
-
-# Remove per-peer chaincode dev containers that Fabric 2.5 spawns for Go
-# chaincode. They are named dev-peer0.orgX.ovote.local-<label>-<hash>.
-for container in $(docker ps -a --filter "name=dev-peer0" --format '{{.Names}}'); do
-  docker rm -f "$container" >/dev/null 2>&1 || true
+if [[ ${1:-} != --wipe-test-state || ! -d crypto-config ]]; then
+  echo 'From the original rehearsal checkout, pass --wipe-test-state to delete the test ledger and keys.' >&2
+  exit 1
+fi
+for name in ovote-cc-1 ovote-cc-2; do
+  if docker inspect "$name" >/dev/null 2>&1; then
+    [[ $(docker inspect -f '{{index .Config.Labels "ovote.rehearsal"}}' "$name") == 1 ]]
+    [[ $(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/ovote"}}{{.Source}}{{end}}{{end}}' "$name") == "$ROOT/bin/ovote-cc" ]]
+    docker rm -fv "$name"
+  fi
 done
-
-for image in $(docker images --filter "reference=dev-peer0*" -q); do
-  docker rmi -f "$image" >/dev/null 2>&1 || true
-done
-
-echo "ovote-fabric stopped and state wiped."
+docker compose -f "$COMPOSE_FILE" down -v
+rm -rf -- crypto-config channel-artifacts
+rm -f -- bin/ovote-cc

@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { BlindSignature } from '@ovote/crypto';
 import { fromB64Url, toB64Url } from '@ovote/shared';
-import type { ChainGateway } from '../services/chain.js';
+import { missingAgenda, type ChainGateway } from '../services/chain.js';
 import type { AgendaSigner } from '../services/signer.js';
 import type { VoterRegistry } from '../services/voters.js';
 import { requireSession } from '../middleware/auth.js';
@@ -35,7 +35,7 @@ export function credentialRoutes(deps: CredentialDeps) {
         const body = BlindSignBody.parse(req.body);
         const voter = req.voter!;
 
-        const agenda = await deps.chain.getAgenda(body.agendaId).catch(() => null);
+        const agenda = await deps.chain.getAgenda(body.agendaId).catch(missingAgenda);
         if (!agenda) return reply.code(404).send({ error: 'agenda not found' });
         if (agenda.status !== 'open') {
           return reply.code(409).send({ error: 'agenda is not open for credential issuance' });

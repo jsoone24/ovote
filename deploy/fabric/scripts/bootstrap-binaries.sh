@@ -37,7 +37,7 @@ fi
 tar -xzf "$CACHE_DIR/$tarball" -C "$CACHE_DIR"
 
 # The archive extracts a `bin/` directory; copy only the binaries we need.
-for tool in cryptogen configtxgen peer osnadmin discover; do
+for tool in cryptogen configtxgen peer osnadmin discover configtxlator; do
   if [ -f "$CACHE_DIR/bin/$tool" ]; then
     install -m 0755 "$CACHE_DIR/bin/$tool" "$BIN_DIR/$tool"
     echo "installed $BIN_DIR/$tool"

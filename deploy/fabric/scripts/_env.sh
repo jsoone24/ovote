@@ -26,13 +26,13 @@ peer_env() {
   case "$org" in
     1)
       export CORE_PEER_LOCALMSPID=Org1MSP
-      export CORE_PEER_ADDRESS=localhost:7051
+      export CORE_PEER_ADDRESS=127.0.0.1:7051
       export CORE_PEER_TLS_ROOTCERT_FILE="$ROOT/crypto-config/peerOrganizations/org1.ovote.local/peers/peer0.org1.ovote.local/tls/ca.crt"
       export CORE_PEER_MSPCONFIGPATH="$ROOT/crypto-config/peerOrganizations/org1.ovote.local/users/Admin@org1.ovote.local/msp"
       ;;
     2)
       export CORE_PEER_LOCALMSPID=Org2MSP
-      export CORE_PEER_ADDRESS=localhost:9051
+      export CORE_PEER_ADDRESS=127.0.0.1:9051
       export CORE_PEER_TLS_ROOTCERT_FILE="$ROOT/crypto-config/peerOrganizations/org2.ovote.local/peers/peer0.org2.ovote.local/tls/ca.crt"
       export CORE_PEER_MSPCONFIGPATH="$ROOT/crypto-config/peerOrganizations/org2.ovote.local/users/Admin@org2.ovote.local/msp"
       ;;

@@ -51,6 +51,19 @@ describe('regressions', () => {
     return (verifyRes.json() as { sessionToken: string }).sessionToken;
   }
 
+  it('enforces the per-IP OTP and ballot request budgets', async () => {
+    const remoteAddress = '192.0.2.40';
+    for (let i = 0; i < 6; i++) {
+      const res = await app.inject({ method: 'POST', remoteAddress,
+        url: '/auth/otp/request', payload: { email: `limit-${i}@example.test` } });
+      expect(res.statusCode).toBe(i < 5 ? 202 : 429);
+    }
+    for (let i = 0; i < 31; i++) {
+      const res = await app.inject({ method: 'POST', remoteAddress, url: '/ballots', payload: {} });
+      expect(res.statusCode).toBe(i < 30 ? 400 : 429);
+    }
+  });
+
   it('POST /auth/logout revokes the bearer token', async () => {
     const token = await login('admin@example.test');
 

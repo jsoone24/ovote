@@ -8,12 +8,14 @@ OrdererOrgs:
     EnableNodeOUs: true
     Specs:
       - Hostname: orderer
+        SANS: [localhost, 127.0.0.1]
 
 PeerOrgs:
   - Name: Org1
     Domain: org1.ovote.local
     EnableNodeOUs: true
     Template:
+      SANS: [localhost, 127.0.0.1]
       Count: 1
     Users:
       Count: 1
@@ -22,6 +24,7 @@ PeerOrgs:
     Domain: org2.ovote.local
     EnableNodeOUs: true
     Template:
+      SANS: [localhost, 127.0.0.1]
       Count: 1
     Users:
       Count: 1

@@ -1,5 +1,26 @@
 import type { Agenda, Ballot, TallyProof, TrusteeDecryptionShare } from '@ovote/shared';
 
+// A concurrent write can also close an agenda or reserve a ballot ID.
+export class BallotConflictError extends Error {}
+
+export class LedgerReadError extends Error {
+  constructor() {
+    super('Ledger temporarily unavailable');
+  }
+}
+
+export class AgendaNotFoundError extends Error {
+  readonly statusCode = 404;
+  constructor() {
+    super('agenda not found');
+  }
+}
+
+export function missingAgenda(err: unknown): null {
+  if (err instanceof Error && 'statusCode' in err && err.statusCode === 404) return null;
+  throw err;
+}
+
 // CredentialAlreadyUsedError is thrown by ChainGateway.castBallot when a
 // blind-signed credential has already been spent on this agenda. Promoted
 // to a distinct type so the route layer can map it to HTTP 409 with
@@ -108,7 +129,7 @@ export class MemoryChain implements ChainGateway {
 
   private requireAgenda(id: string): Agenda {
     const a = this.agendas.get(id);
-    if (!a) throw new Error(`agenda ${id} not found`);
+    if (!a) throw new AgendaNotFoundError();
     return a;
   }
 }

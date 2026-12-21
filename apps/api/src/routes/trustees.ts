@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { ElGamal, Ristretto, Threshold, type Point } from '@ovote/crypto';
 import { parseTallyProof, parseTrusteeDecryptionShare } from '@ovote/shared';
 import type { Agenda, Ballot, TallyProof, TrusteeDecryptionShare } from '@ovote/shared';
-import type { ChainGateway } from '../services/chain.js';
+import { missingAgenda, type ChainGateway } from '../services/chain.js';
 import type { SessionService } from '../services/otp.js';
 import type { VoterRegistry } from '../services/voters.js';
 import { requireRole, requireSession } from '../middleware/auth.js';
@@ -35,7 +35,7 @@ export function trusteeRoutes(deps: TrusteeDeps) {
     // partial decryption. Also returns the raw ballots so trustees can
     // independently reproduce the aggregation.
     app.get<{ Params: { agendaId: string } }>('/agendas/:agendaId/aggregate', async (req, reply) => {
-      const agenda = await deps.chain.getAgenda(req.params.agendaId).catch(() => null);
+      const agenda = await deps.chain.getAgenda(req.params.agendaId).catch(missingAgenda);
       if (!agenda) return reply.code(404).send({ error: 'agenda not found' });
       if (agenda.status === 'draft') return reply.code(409).send({ error: 'agenda is still draft' });
 
@@ -51,7 +51,7 @@ export function trusteeRoutes(deps: TrusteeDeps) {
         const body = SubmitShareBody.parse(req.body);
         const share: TrusteeDecryptionShare = parseTrusteeDecryptionShare(body.share);
 
-        const agenda = await deps.chain.getAgenda(share.agendaId).catch(() => null);
+        const agenda = await deps.chain.getAgenda(share.agendaId).catch(missingAgenda);
         if (!agenda) return reply.code(404).send({ error: 'agenda not found' });
         if (agenda.status !== 'closed') {
           return reply.code(409).send({ error: 'agenda must be closed before decryption' });
@@ -94,7 +94,7 @@ export function trusteeRoutes(deps: TrusteeDeps) {
       async (req, reply) => {
         const { agendaId } = PublishResultBody.parse(req.body);
 
-        const agenda = await deps.chain.getAgenda(agendaId).catch(() => null);
+        const agenda = await deps.chain.getAgenda(agendaId).catch(missingAgenda);
         if (!agenda) return reply.code(404).send({ error: 'agenda not found' });
         if (agenda.status !== 'closed') {
           return reply.code(409).send({ error: 'agenda must be closed before tally' });

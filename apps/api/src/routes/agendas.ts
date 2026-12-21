@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { parseAgenda } from '@ovote/shared';
 import type { Agenda } from '@ovote/shared';
-import type { ChainGateway } from '../services/chain.js';
+import { missingAgenda, type ChainGateway } from '../services/chain.js';
 import type { AgendaSigner } from '../services/signer.js';
 import type { VoterRegistry } from '../services/voters.js';
 import { requireRole, requireSession } from '../middleware/auth.js';
@@ -42,11 +42,8 @@ export function agendaRoutes(deps: AgendaRoutesDeps) {
     });
 
     app.get<{ Params: { id: string } }>('/agendas/:id', async (req, reply) => {
-      try {
-        return await deps.chain.getAgenda(req.params.id);
-      } catch {
-        return reply.code(404).send({ error: 'agenda not found' });
-      }
+      const agenda = await deps.chain.getAgenda(req.params.id).catch(missingAgenda);
+      return agenda ?? reply.code(404).send({ error: 'agenda not found' });
     });
 
     app.post(
@@ -111,7 +108,7 @@ export function agendaRoutes(deps: AgendaRoutesDeps) {
         // voter would otherwise be able to obtain a credential and cast a
         // ballot in an already-running election, which breaks the "who can
         // vote" auditor check.
-        const agenda = await deps.chain.getAgenda(req.params.id).catch(() => null);
+        const agenda = await deps.chain.getAgenda(req.params.id).catch(missingAgenda);
         if (!agenda) return reply.code(404).send({ error: 'agenda not found' });
         if (agenda.status !== 'draft') {
           return reply.code(409).send({ error: 'eligibility can only be edited while agenda is draft' });
