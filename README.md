@@ -6,6 +6,10 @@ ovote lets organizations run elections and verify the published tally. You can t
 
 > **Use ovote only for internal elections.** Examples include union ballots, university elections, shareholder votes, cooperatives, professional societies and internal party primaries. Do not use it for elections to public office at any level. [ADR 0001](docs/adr/0001-scope-and-compliance.md) explains the risks of internet voting and the role of paper ballots and risk-limiting audits.
 
+![A voter chooses Yes, prepares and casts a ballot, then checks the bulletin board](docs/media/cast-and-check.gif)
+
+In this mock vote on Sunday library hours, the voter checks that the tracking code appears on the bulletin board. This check confirms the code’s presence only. The demo hides the code.
+
 ## Local rehearsal
 
 With Node.js 24 and pnpm 10.33.1 installed, run `pnpm install --frozen-lockfile`
@@ -59,6 +63,8 @@ six-digit code. Preparing a ballot leaves it unsubmitted. **Cast ballot**
 submits it. Auditing discards the prepared ballot and displays sensitive
 choice details on your screen. Inspect them privately and prepare a new
 ballot before submitting. Keep the tracking code for your own records.
+
+![Reviewing the Yes choice before casting the ballot or auditing and discarding it](docs/media/ballot-review.png)
 
 ## How voting works
 
