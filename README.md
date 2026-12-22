@@ -2,7 +2,12 @@
 
 [한국어 모의 선거 안내](README.ko.md)
 
-ovote lets organizations run elections and verify the published tally. You can try it locally with an in-memory bulletin board or connect the API to a Hyperledger Fabric network.
+ovote lets organizations run internal elections and verify the published tally.
+
+I started ovote in 2022 and completed the Hyperledger Fabric prototype in 2024
+as my capstone project at Soongsil University. I later used AI coding tools to
+help extend the software. The current version also supports local rehearsals
+with an in-memory or SQLite bulletin board.
 
 > **Use ovote only for internal elections.** Examples include union ballots, university elections, shareholder votes, cooperatives, professional societies and internal party primaries. Do not use it for elections to public office at any level. [ADR 0001](docs/adr/0001-scope-and-compliance.md) explains the risks of internet voting and the role of paper ballots and risk-limiting audits.
 
