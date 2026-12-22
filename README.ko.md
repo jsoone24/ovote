@@ -19,6 +19,8 @@ pnpm demo
 
 여러 날에 걸쳐 시험하려면 [Docker Compose 안내](deploy/compose/README.md)에 따라 `OVOTE_CHAIN_DRIVER=sqlite`로 실행하세요. Docker에서 인증번호는 `docker compose logs -f api`로 확인합니다. SQLite는 운영자가 수정할 수 있는 단일 서버의 로컬 저장소입니다. 독립 기관 간 검증이 필요한 분산 원장의 보안 특성을 제공하지 않습니다.
 
+API와 웹을 따로 실행하려면 [개발 환경 설정](docs/DEVELOPMENT.md)을 참고하세요.
+
 ## 모의 선거 한 번 진행하기
 
 1. 관리자 화면에서 **admin → + new agenda**를 선택합니다. 제목과 두 선택지를 입력하고 즉시 시작하려면 시작 시각을 현재보다 조금 앞당깁니다. 화면은 기기의 현지 시간을 사용합니다.

@@ -10,47 +10,23 @@ ovote lets organizations run elections and verify the published tally. You can t
 
 In this mock vote on Sunday library hours, the voter checks that the tracking code appears on the bulletin board. This check confirms the code’s presence only. The demo hides the code.
 
-## Local rehearsal
-
-With Node.js 24 and pnpm 10.33.1 installed, run `pnpm install --frozen-lockfile`
-and `pnpm demo`. Open http://127.0.0.1:5173 and sign in as
-`admin@example.test`. Use fictional @example.test addresses and read the
-codes in your own terminal. Ctrl+C discards the temporary election.
-
-Set `OVOTE_CHAIN_DRIVER=sqlite` when starting the API separately to persist a
-rehearsal across restarts. Keep the SQLite data directory and its key together.
-The operator can edit the local board. Use memory and SQLite only for testing.
-The web client omits session credentials from ballot submission and lookup.
-Timing and network metadata may still link requests. The tracking-code check
-confirms only that an ID is listed. Check before retrying an uncertain submission.
-
 ## Quick start
 
-For a local demo on macOS or Linux, install [mise](https://mise.jdx.dev/) and review [`.mise.toml`](.mise.toml) before trusting it. From the repository root, run the following commands.
+To try a mock election, install Node.js 24 and pnpm 10.33.1. From the repository root, run:
 
 ```sh
-mise trust
-mise run bootstrap
-mise exec -- pnpm install --frozen-lockfile
-mise exec -- pnpm -r --if-present build
+pnpm install --frozen-lockfile
+pnpm demo
 ```
 
-Start the API with a test administrator account. Leave `OVOTE_SMTP_URL` unset for this demo.
+Open [the demo](http://127.0.0.1:5173) and sign in as `admin@example.test`.
+The terminal prints a six-digit code. Use fictional addresses ending in `@example.test`.
+The demo prints codes locally, so it cannot verify who owns a mailbox.
 
-```sh
-mise exec -- env OVOTE_ADMIN_BOOTSTRAP_EMAIL=admin@example.test pnpm --filter @ovote/api run dev
-```
-
-In a second terminal at the repository root, check the API and start the web client.
-
-```sh
-curl -fsS http://127.0.0.1:3000/health
-mise run web:dev
-```
-
-The health check should return `{"status":"ok","chain":"memory"}`. Open [the web client](http://localhost:5173), enter `admin@example.test` and use the six-digit code printed in the API terminal. Keep those logs private. Restarting the API clears the in-memory bulletin board.
-
-See the [election walkthrough](docs/OPERATIONS.md), [Docker Compose guide](deploy/compose/README.md) or [Fabric network setup](deploy/fabric/README.md) for the next steps.
+The default demo uses an in-memory bulletin board. Press Ctrl+C to stop it and
+discard the test election. To keep a rehearsal across restarts, follow the
+[SQLite setup](deploy/compose/README.md) and keep the data directory and key together.
+An operator can edit either local board. Use them only for testing.
 
 ## Finding a vote
 
@@ -73,6 +49,9 @@ The voter’s browser encrypts each choice and supplies proofs that the ballot s
 Trustees from separate organizations contribute decryption shares for the aggregate tally. Ballot secrecy depends on fewer than the required number of trustees colluding. The normal tally process never decrypts individual ballots.
 
 ## Security and privacy claims
+
+The web client omits session credentials when submitting a ballot or looking it up.
+Timing and network metadata may still link requests.
 
 [ADR 0002](docs/adr/0002-security-properties.md) lists the assumptions behind ballot integrity, secrecy, end-to-end verification, ledger immutability and eligibility checks. It also covers Sybil resistance, the use of blind signatures to separate voter identities from ballots, and the limits of receipt-freeness.
 
@@ -111,6 +90,12 @@ docs/
 ```
 
 ---
+
+## Development setup
+
+To run the API and web client separately, follow the [development guide](docs/DEVELOPMENT.md#start-the-api-and-web-client).
+See [operations](docs/OPERATIONS.md) for the election walkthrough and
+[Fabric setup](deploy/fabric/README.md) for the test network.
 
 ## Run the tests
 

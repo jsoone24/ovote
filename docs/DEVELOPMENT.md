@@ -26,7 +26,27 @@ The bootstrap task installs the runtimes and creates local Corepack shims. Insta
 | Run workspace tests | `mise exec -- pnpm -r --if-present test` |
 | Run Go tests from the chaincode module | `mise run chaincode:test` |
 
-Start the API and web client in separate terminals. The [first login walkthrough](../README.md#quick-start) sets up a test administrator and explains where to find the login code. For containers, see [Compose](../deploy/compose/README.md) and the [Fabric test network](../deploy/fabric/README.md).
+## Start the API and web client
+
+After the one-time setup, use two terminals in the repository root.
+Leave `OVOTE_SMTP_URL` unset for this local rehearsal.
+
+```sh
+mise exec -- env OVOTE_ADMIN_BOOTSTRAP_EMAIL=admin@example.test pnpm --filter @ovote/api run dev
+```
+
+In a second terminal at the repository root, check the API and start the web client.
+
+```sh
+curl -fsS http://127.0.0.1:3000/health
+mise run web:dev
+```
+
+The health check should return `{"status":"ok","chain":"memory"}`. Open [the web client](http://localhost:5173), enter `admin@example.test` and use the six-digit code printed in the API terminal. Keep those logs private. Restarting the API clears the in-memory bulletin board.
+
+See the [local demo](../README.md#quick-start) for an isolated rehearsal, or the
+[Compose](../deploy/compose/README.md) and [Fabric](../deploy/fabric/README.md) guides
+for container setup.
 
 ## Where files go
 

@@ -37,7 +37,7 @@ Administrators can use this guide to set up an election and publish results. Ope
 
 ## Local development
 
-Follow the [local demo](../README.md#quick-start) to install the tools, build the workspaces and sign in as a test administrator. The Vite server forwards `/api` requests to port 3000. With SMTP unset, the API prints login codes to its terminal. Use this mode only for local development.
+Follow the [development guide](DEVELOPMENT.md#start-the-api-and-web-client) to install the tools, build the workspaces and sign in as a test administrator. The Vite server forwards `/api` requests to port 3000. With SMTP unset, the API prints login codes to its terminal. Use this mode only for local development.
 
 ## Roles and how to assign them
 
